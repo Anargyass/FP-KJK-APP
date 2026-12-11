@@ -74,10 +74,7 @@ impl Jawaban {
 }
 
 pub fn aplikasi(s: &Siap, cookie_secure: bool) -> Router {
-    pemira_backend::app(AppState {
-        db: s.app.clone(),
-        cookie_secure,
-    })
+    pemira_backend::app(AppState::new(s.app.clone(), cookie_secure))
 }
 
 /// Kirim satu request. `body` selain `None` otomatis berlabel JSON.

@@ -14,6 +14,8 @@ pub const UMUR_MENUNGGU_MFA: i64 = 300;
 /// Sesi yang masih berlaku beserta pemiliknya.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Sesi {
+    /// Hash token; dipakai sebagai kunci pembatas per sesi.
+    pub id_hash: String,
     pub user_id: i64,
     pub username: String,
     pub nama: String,
@@ -51,7 +53,7 @@ pub async fn buat(db: &PgPool, user_id: i64, mfa_ok: bool, umur: i64) -> sqlx::R
 
 pub async fn cari(db: &PgPool, token: &str) -> sqlx::Result<Option<Sesi>> {
     sqlx::query_as(
-        "SELECT u.id AS user_id, u.username, u.nama, u.role, s.mfa_ok, u.sudah_memilih \
+        "SELECT s.id_hash, u.id AS user_id, u.username, u.nama, u.role, s.mfa_ok, u.sudah_memilih \
          FROM sessions s JOIN users u ON u.id = s.user_id \
          WHERE s.id_hash = $1 AND s.expires_at > now()",
     )

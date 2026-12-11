@@ -61,10 +61,7 @@ async fn serve(config: Config) -> Result<(), String> {
         .map_err(|error| format!("gagal membuka port {}: {error}", config.port))?;
     tracing::info!(port = config.port, "server siap");
 
-    let app = app(AppState {
-        db,
-        cookie_secure: config.cookie_secure,
-    });
+    let app = app(AppState::new(db, config.cookie_secure));
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

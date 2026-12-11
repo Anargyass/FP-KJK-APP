@@ -16,6 +16,8 @@ use crate::{
 pub const PEMILIH: &str = "pemilih";
 pub const PANITIA: &str = "panitia";
 pub const PENGAWAS: &str = "pengawas";
+/// Semua role (tetap wajib MFA untuk admin).
+pub const SEMUA: &[&str] = &[PEMILIH, PANITIA, PENGAWAS];
 
 /// Data request untuk log. IP dan request id diisi Nginx (nilai klien ditimpa di sana).
 pub struct Info(pub Konteks);
