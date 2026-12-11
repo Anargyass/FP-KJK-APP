@@ -6,7 +6,7 @@ Pemilih login, memilih **sekali**, lalu mendapat kode tanda terima. Hasil hanya 
 - Backend: Rust (Axum + sqlx + PostgreSQL)
 - Frontend: Next.js + TypeScript
 - Jalan lokal: Docker Compose
-- Rancangan: lihat `docs/` (diisi Arsitek)
+- Dokumentasi: lihat [Dokumentasi](#dokumentasi)
 
 ## Prasyarat
 
@@ -35,7 +35,6 @@ Pemilih login, memilih **sekali**, lalu mendapat kode tanda terima. Hasil hanya 
 6. Cek kesehatan: **http://localhost:8080/health**.
 7. Hentikan dengan `docker compose down`. Untuk menghapus data database: `docker compose down -v`, lalu ulangi langkah 3 sampai 4.
 
-> **Catatan:** folder `backend/` dan `frontend/` dibuat oleh tim aplikasi. Sampai ada Dockerfile di sana, langkah 3 dan 4 belum bisa jalan.
 > Service `migrate` tidak ikut `up` karena memakai profile `migrasi`.
 
 ## Struktur folder
@@ -74,7 +73,32 @@ Proxy tidak punya jalur ke database. Backend jadi satu-satunya jembatan ke db.
 
 ## Akun demo
 
-Diisi setelah seed akun tersedia (lihat `docs/`).
+Seed membuat 12 akun dan 2 pasangan kandidat. **Password tidak disimpan di repo**: setiap seed membuat password acak baru dan mencetaknya sekali di terminal.
+
+| Username | Role | MFA |
+|---|---|---|
+| `2207001` sampai `2207010` | pemilih | tidak |
+| `panitia1` | panitia | ya |
+| `pengawas1` | pengawas | ya |
+
+- Status awal pemilihan diatur `SEED_STATUS` di `.env` (`draft` atau `dibuka`).
+- **Kode MFA panitia/pengawas.** Pindai URI `otpauth://...` dari output seed dengan Google Authenticator/Authy, atau untuk demo cepat jalankan:
+  ```
+  node tools/totp.mjs
+  ```
+  lalu tempel URI atau secret-nya. Skrip mencetak kode 6 digit yang berlaku 30 detik. Satu kode hanya bisa dipakai sekali.
+
+## Dokumentasi
+
+| File | Isi |
+|---|---|
+| [docs/PANDUAN-PENGGUNA.md](docs/PANDUAN-PENGGUNA.md) | Cara pakai untuk pemilih, panitia, pengawas, dengan gambar |
+| [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md) | Diagram sistem, fungsi Docker, database, lapisan keamanan |
+| [docs/RANCANGAN.md](docs/RANCANGAN.md) | Rancangan awal sistem dan keputusan desain |
+| [docs/KONTRAK-API.md](docs/KONTRAK-API.md) | Daftar endpoint, format request/response, kode error, log |
+| [docs/PENJELASAN-BE.md](docs/PENJELASAN-BE.md) | Penjelasan kode backend |
+| [docs/PENJELASAN-FE.md](docs/PENJELASAN-FE.md) | Penjelasan kode frontend |
+| [tools/totp.mjs](tools/totp.mjs) | Pembuat kode MFA untuk demo |
 
 ## Catatan teknis
 
