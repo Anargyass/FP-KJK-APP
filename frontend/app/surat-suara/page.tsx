@@ -9,13 +9,13 @@ import { Konfirmasi } from "@/components/Konfirmasi";
 import { api, ApiError, pesanError } from "@/lib/api";
 import { jeda, KUNCI_KODE } from "@/lib/surat";
 import type { Kandidat, Me, SuaraRespons } from "@/lib/types";
-import { useSesi } from "@/lib/useSesi";
+import { PEMILIH, useSesi } from "@/lib/useSesi";
 
 type Tahap = "tertutup" | "terbuka" | "melipat" | "konfirmasi";
 
 export default function SuratSuara() {
   const router = useRouter();
-  const { me, pemilihan, error, muatUlang, keluar } = useSesi("pemilih");
+  const { me, pemilihan, error, muatUlang, keluar } = useSesi(PEMILIH);
   const [kandidat, setKandidat] = useState<Kandidat[] | null>(null);
   const [tahap, setTahap] = useState<Tahap>("tertutup");
   const [coblosan, setCoblosan] = useState<{ id: number; titik: Titik } | null>(null);

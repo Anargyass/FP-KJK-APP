@@ -6,11 +6,31 @@ import { tujuanSesi } from "./rute";
 import { KUNCI_KODE } from "./surat";
 import type { Me, Pemilihan, Role } from "./types";
 
+// Konstanta di luar komponen supaya daftar role tidak berubah di tiap render.
+export const PEMILIH = ["pemilih"] as const;
+export const PANITIA = ["panitia"] as const;
+export const ADMIN = ["panitia", "pengawas"] as const;
+
+/** Error dari halaman panel: sesi mati → pindah halaman, selain itu kembalikan pesannya. */
+export function useGagal() {
+  const router = useRouter();
+  return useCallback(
+    (e: unknown): string => {
+      if (e instanceof ApiError && e.status === 401) {
+        router.replace(e.kode === "PERLU_MFA" ? "/mfa" : "/login?sesi=habis");
+        return "";
+      }
+      return pesanError(e);
+    },
+    [router],
+  );
+}
+
 /**
  * Dipakai tiap halaman yang butuh login: ambil "siapa aku" dan data pemilihan.
  * Belum login → /login. Role tidak cocok → halaman role itu sendiri.
  */
-export function useSesi(boleh: Role) {
+export function useSesi(boleh: readonly Role[]) {
   const router = useRouter();
   const [data, setData] = useState<{ me: Me; pemilihan: Pemilihan } | null>(null);
   const [error, setError] = useState("");
@@ -19,7 +39,7 @@ export function useSesi(boleh: Role) {
     setError("");
     try {
       const me = await api<Me>("/auth/me");
-      if (me.role !== boleh) return router.replace(tujuanSesi(me));
+      if (!boleh.includes(me.role)) return router.replace(tujuanSesi(me));
       const pemilihan = await api<Pemilihan>("/pemilihan");
       setData({ me, pemilihan });
     } catch (e) {

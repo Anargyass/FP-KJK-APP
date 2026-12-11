@@ -8,12 +8,12 @@ import { ErrorAlert } from "@/components/ErrorAlert";
 import { api, ApiError, pesanError } from "@/lib/api";
 import { KUNCI_KODE } from "@/lib/surat";
 import type { CekRespons } from "@/lib/types";
-import { useSesi } from "@/lib/useSesi";
+import { PEMILIH, useSesi } from "@/lib/useSesi";
 
 // Halaman ini sengaja tidak tahu siapa yang dicoblos: yang dibawa ke sini hanya kode.
 export default function TandaTerima() {
   const router = useRouter();
-  const { me, pemilihan, error, muatUlang, keluar } = useSesi("pemilih");
+  const { me, pemilihan, error, muatUlang, keluar } = useSesi(PEMILIH);
   const [kode, setKode] = useState<string | null | undefined>(undefined); // undefined = belum dibaca
   const [salin, setSalin] = useState("");
   const [cek, setCek] = useState("");

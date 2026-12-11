@@ -10,6 +10,7 @@ const HOST = process.env.HOST ?? "127.0.0.1";
 const users = [
   { id: 12, username: "13520001", password: "mock-pemilih", nama: "Sari", role: "pemilih", sudah_memilih: false },
   { id: 1, username: "panitia", password: "mock-panitia", nama: "Panitia Contoh", role: "panitia", sudah_memilih: false },
+  { id: 2, username: "pengawas", password: "mock-pengawas", nama: "Pengawas Contoh", role: "pengawas", sudah_memilih: false },
 ];
 const pemilihan = {
   nama: "Pemira BEM 2026",
@@ -25,6 +26,10 @@ const kandidat = [
   id: nomor, nomor_urut: nomor, nama_ketua, prodi_ketua, nama_wakil, prodi_wakil, visi,
 }));
 const tandaTerima = new Set(); // hanya kode, tanpa pemilih dan tanpa kandidat
+const KODE_MFA = "123456"; // pengganti TOTP, hanya di mock
+const suara = new Map([[1, 3], [2, 1], [3, 0]]); // jumlah contoh per kandidat
+let sudahMemilih = 4; // dari total 10 pemilih contoh
+let exportTerakhir = 0;
 const HURUF = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const kodeBaru = () =>
   Array.from(randomBytes(12), (b, i) => (i && i % 4 === 0 ? "-" : "") + HURUF[b % HURUF.length]).join("");
@@ -62,7 +67,7 @@ createServer(async (req, res) => {
     const user = users.find((u) => u.username === body.username && u.password === body.password);
     if (!user) return gagal(res, 401, "LOGIN_GAGAL", "NIM/username atau password salah");
     const token = randomBytes(24).toString("hex");
-    sesi.set(token, { user, mfa_ok: false });
+    sesi.set(token, { user, mfa_ok: false, salah: 0 });
     const { id, nama, role, sudah_memilih } = user;
     return kirim(
       res,
@@ -85,6 +90,22 @@ createServer(async (req, res) => {
     sesi.delete(token);
     return kirim(res, 204, undefined, { "Set-Cookie": cookie("", 0) });
   }
+  if (rute === "POST /api/auth/mfa") {
+    if (s.user.role === "pemilih" || s.mfa_ok) return gagal(res, 403, "AKSES_DITOLAK", "Kamu tidak punya akses ke fitur ini");
+    if (!/^[0-9]{6}$/.test(body.kode ?? "")) return gagal(res, 400, "VALIDASI", "Data belum lengkap");
+    if (body.kode !== KODE_MFA) {
+      if (++s.salah >= 5) {
+        sesi.delete(token);
+        return gagal(res, 401, "BELUM_LOGIN", "Silakan masuk dulu");
+      }
+      return gagal(res, 401, "MFA_GAGAL", "Kode MFA salah");
+    }
+    sesi.delete(token);
+    const baru = randomBytes(24).toString("hex");
+    sesi.set(baru, { user: s.user, mfa_ok: true });
+    const { id, nama, role, sudah_memilih } = s.user;
+    return kirim(res, 200, { user: { id, nama, role, sudah_memilih } }, { "Set-Cookie": cookie(baru, 1800) });
+  }
   if (s.user.role !== "pemilih" && !s.mfa_ok) return gagal(res, 401, "PERLU_MFA", "Verifikasi MFA dulu");
 
   if (rute === "GET /api/pemilihan") return kirim(res, 200, pemilihan);
@@ -103,6 +124,8 @@ createServer(async (req, res) => {
     if (pemilihan.status !== "dibuka") return gagal(res, 409, "STATUS_TIDAK_SESUAI", "Voting tidak sedang dibuka");
     if (s.user.sudah_memilih) return gagal(res, 409, "SUDAH_MEMILIH", "Kamu sudah memilih");
     s.user.sudah_memilih = true;
+    sudahMemilih++;
+    suara.set(body.kandidat_id, suara.get(body.kandidat_id) + 1);
     const kode = kodeBaru();
     tandaTerima.add(kode);
     return kirim(res, 201, { kode_tanda_terima: kode });
@@ -112,6 +135,46 @@ createServer(async (req, res) => {
     s.cek = (s.cek ?? []).filter((t) => kini - t < 60_000);
     if (s.cek.push(kini) > 10) return gagal(res, 429, "TERLALU_SERING", "Terlalu sering mencoba, tunggu sebentar");
     return kirim(res, 200, { tercatat: tandaTerima.has(body.kode) });
+  }
+
+  const tolak = () => gagal(res, 403, "AKSES_DITOLAK", "Kamu tidak punya akses ke fitur ini");
+  if (rute === "GET /api/partisipasi" || rute === "GET /api/hasil") {
+    if (s.user.role === "pemilih") return tolak();
+    if (url.pathname === "/api/partisipasi") {
+      return kirim(res, 200, { status: pemilihan.status, total_pemilih: 10, sudah_memilih: sudahMemilih, persen: sudahMemilih * 10 });
+    }
+    if (pemilihan.status !== "ditutup") return gagal(res, 409, "STATUS_TIDAK_SESUAI", "Hasil belum tersedia");
+    return kirim(res, 200, {
+      ditutup_at: pemilihan.ditutup_at ?? "2026-12-18T09:00:00Z",
+      total_suara: [...suara.values()].reduce((a, b) => a + b, 0),
+      hasil: kandidat.map((k) => ({
+        kandidat_id: k.id, nomor_urut: k.nomor_urut, nama_ketua: k.nama_ketua, nama_wakil: k.nama_wakil, jumlah: suara.get(k.id),
+      })),
+    });
+  }
+  if (url.pathname.startsWith("/api/panitia/")) {
+    if (s.user.role !== "panitia") return tolak();
+    if (rute === "POST /api/panitia/pemilihan/buka") {
+      if (pemilihan.status !== "draft") return gagal(res, 409, "STATUS_TIDAK_SESUAI", "Voting tidak sedang dibuka");
+      pemilihan.status = "dibuka";
+      return kirim(res, 200, { status: "dibuka" });
+    }
+    if (rute === "POST /api/panitia/pemilihan/tutup") {
+      if (pemilihan.status !== "dibuka") return gagal(res, 409, "STATUS_TIDAK_SESUAI", "Voting tidak sedang dibuka");
+      pemilihan.status = "ditutup";
+      return kirim(res, 200, { status: "ditutup" });
+    }
+    if (rute === "GET /api/panitia/export") {
+      if (Date.now() - exportTerakhir < 60_000) {
+        return gagal(res, 429, "TERLALU_SERING", "Terlalu sering mencoba, tunggu sebentar");
+      }
+      exportTerakhir = Date.now();
+      res.writeHead(200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="daftar-hadir.csv"',
+      });
+      return res.end("username,nama,sudah_memilih\n13520001,Sari," + users[0].sudah_memilih + "\n");
+    }
   }
 
   return gagal(res, 404, "TIDAK_DITEMUKAN", "Tidak ditemukan");

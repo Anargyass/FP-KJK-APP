@@ -38,6 +38,27 @@ export type Kandidat = {
   visi: string;
 };
 
+/** GET /api/partisipasi */
+export type Partisipasi = {
+  status: StatusPemilihan;
+  total_pemilih: number;
+  sudah_memilih: number;
+  persen: number;
+};
+
+/** GET /api/hasil (hanya saat ditutup) */
+export type Hasil = {
+  ditutup_at: string;
+  total_suara: number;
+  hasil: {
+    kandidat_id: number;
+    nomor_urut: number;
+    nama_ketua: string;
+    nama_wakil: string;
+    jumlah: number;
+  }[];
+};
+
 /** POST /api/suara */
 export type SuaraRespons = { kode_tanda_terima: string };
 

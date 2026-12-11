@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { inisial, nomorDua } from "@/lib/surat";
+import { inisial, jepitLubang, nomorDua } from "@/lib/surat";
 import type { Kandidat } from "@/lib/types";
 
 export type Titik = { x: number; y: number };
@@ -30,14 +30,17 @@ export function KartuKandidat({ kandidat, bisaDicoblos, lubang, redup, onCoblos 
   const [hurufKetua, hurufWakil] = inisial(k.nama_ketua, k.nama_wakil);
 
   function coblos(e: MouseEvent<HTMLButtonElement>) {
-    const kotak = e.currentTarget.getBoundingClientRect();
-    // e.detail = 0 berarti ditekan lewat keyboard: lubang di tengah foto, supaya teks tidak tertutup.
+    const kartu = e.currentTarget;
+    // Posisi lubang dihitung dari dalam garis tepi kartu (acuan position: absolute).
+    const tepi = kartu.getBoundingClientRect();
+    const kotak = { left: tepi.left + kartu.clientLeft, top: tepi.top + kartu.clientTop };
     const foto = e.currentTarget.querySelector(".potret")!.getBoundingClientRect();
-    onCoblos(
-      e.detail
-        ? { x: e.clientX - kotak.left, y: e.clientY - kotak.top }
-        : { x: foto.left - kotak.left + foto.width / 2, y: foto.top - kotak.top + foto.height / 3 },
-    );
+    const area = { x: foto.left - kotak.left, y: foto.top - kotak.top, lebar: foto.width, tinggi: foto.height };
+    // e.detail = 0 berarti ditekan lewat keyboard: lubang di tengah atas potret.
+    const titik = e.detail
+      ? { x: e.clientX - kotak.left, y: e.clientY - kotak.top }
+      : { x: area.x + area.lebar / 2, y: area.y + area.tinggi / 3 };
+    onCoblos(jepitLubang(titik, area));
   }
 
   return (
