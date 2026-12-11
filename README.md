@@ -20,15 +20,23 @@ Pemilih login, memilih **sekali**, lalu mendapat kode tanda terima. Hasil hanya 
    ```
    copy .env.example .env
    ```
-2. Jalankan:
+2. Isi `TOTP_ENC_KEY` di `.env` dengan hasil `openssl rand -base64 32`.
+3. Jalankan layanan utama:
    ```
-   docker compose up --build
+   docker compose up -d --build
    ```
-3. Buka **http://localhost:8080**. Hanya port ini yang dibuka ke laptop.
-4. Cek kesehatan: **http://localhost:8080/health**.
-5. Hentikan dengan `Ctrl+C`, atau `docker compose down`. Untuk menghapus data database: `docker compose down -v`.
+4. Buat tabel (migrasi), lalu isi akun demo (seed). Jalankan sekali, berurutan:
+   ```
+   docker compose run --rm migrate migrate
+   docker compose run --rm migrate seed
+   ```
+   Seed mencetak password dan URI MFA **sekali saja**. Catat sebelum menutup terminal.
+5. Buka **http://localhost:8080**. Hanya port ini yang dibuka ke laptop.
+6. Cek kesehatan: **http://localhost:8080/health**.
+7. Hentikan dengan `docker compose down`. Untuk menghapus data database: `docker compose down -v`, lalu ulangi langkah 3 sampai 4.
 
-> **Catatan:** folder `backend/` dan `frontend/` dibuat oleh tim aplikasi. Sampai ada Dockerfile di sana, `docker compose up --build` belum bisa jalan.
+> **Catatan:** folder `backend/` dan `frontend/` dibuat oleh tim aplikasi. Sampai ada Dockerfile di sana, langkah 3 dan 4 belum bisa jalan.
+> Service `migrate` tidak ikut `up` karena memakai profile `migrasi`.
 
 ## Struktur folder
 
@@ -40,7 +48,7 @@ triple-s/
 ├─ frontend/             ← aplikasi Next.js (tim aplikasi)
 └─ deploy/
    ├─ nginx/default.conf ← proxy: rute / dan /api/, security headers, slot WAF
-   └─ db/                ← skrip init SQL (placeholder)
+   └─ db/                ← skrip init: 00-roles.sh (role migrasi dan aplikasi)
 ```
 
 ## Jaringan
@@ -48,7 +56,7 @@ triple-s/
 | Zona | Isi | Akses |
 |---|---|---|
 | dmz | proxy, frontend, backend | proxy satu-satunya yang dibuka ke host |
-| data | backend, db | `internal: true`, tanpa akses keluar |
+| data | backend, db, migrate | `internal: true`, tanpa akses keluar |
 
 Proxy tidak punya jalur ke database. Backend jadi satu-satunya jembatan ke db.
 

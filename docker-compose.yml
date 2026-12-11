@@ -4,7 +4,7 @@
 #
 # Jaringan:
 #   dmz  : proxy, frontend, backend
-#   data : backend, db  (internal: true, tanpa akses keluar)
+#   data : backend, db, migrate  (internal: true, tanpa akses keluar)
 # Proxy tidak punya jalur ke db, karena keduanya tidak berbagi jaringan.
 #
 # Catatan: folder backend/ dan frontend/ dibuat oleh tim aplikasi.
@@ -20,9 +20,12 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_SUPERUSER}
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      # Dipakai deploy/db/00-roles.sh untuk membuat dua role (hanya saat volume kosong).
+      DB_MIGRATE_PASSWORD: ${DB_MIGRATE_PASSWORD}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
     volumes:
       - pemira-db-data:/var/lib/postgresql/data
-      # Skrip SQL di sini hanya jalan saat volume masih kosong (lihat deploy/db/README.md).
+      # Skrip di sini hanya jalan saat volume masih kosong (lihat deploy/db/README.md).
       - ./deploy/db:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER} -d ${POSTGRES_DB}"]
@@ -32,16 +35,41 @@ services:
     networks:
       - data
 
-  backend:
+  # Migrasi dan seed. Tidak ikut `docker compose up` (profile "migrasi").
+  # Dijalankan manual: docker compose run --rm migrate migrate
+  #                    docker compose run --rm migrate seed
+  migrate:
     build: ./backend
-    restart: unless-stopped
-    # Hanya variabel yang dibutuhkan backend yang diteruskan (bukan semua isi .env,
-    # supaya sandi superuser tidak ikut masuk ke container backend).
+    image: pemira-backend:local
+    profiles: ["migrasi"]
+    command: ["migrate"]
     environment:
       APP_ENV: ${APP_ENV}
       LOG_LEVEL: ${LOG_LEVEL}
       TOTP_ISSUER: ${TOTP_ISSUER}
-      SESSION_SECRET: ${SESSION_SECRET}
+      TOTP_ENC_KEY: ${TOTP_ENC_KEY}
+      SEED_STATUS: ${SEED_STATUS}
+      # Role migrasi (pemilik tabel), bukan role aplikasi.
+      DATABASE_URL: postgres://${DB_MIGRATE_USER}:${DB_MIGRATE_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - data
+
+  backend:
+    build: ./backend
+    image: pemira-backend:local
+    restart: unless-stopped
+    # Hanya variabel yang dibutuhkan backend yang diteruskan (bukan semua isi .env,
+    # supaya sandi superuser tidak ikut masuk ke container backend).
+    command: ["serve"]
+    environment:
+      APP_ENV: ${APP_ENV}
+      LOG_LEVEL: ${LOG_LEVEL}
+      TOTP_ISSUER: ${TOTP_ISSUER}
+      TOTP_ENC_KEY: ${TOTP_ENC_KEY}
+      COOKIE_SECURE: ${COOKIE_SECURE}
       # Backend memakai role aplikasi (hak minimal), bukan role superuser.
       DATABASE_URL: postgres://${DB_APP_USER}:${DB_APP_PASSWORD}@db:5432/${POSTGRES_DB}
       PORT: "8080"
@@ -59,8 +87,6 @@ services:
     restart: unless-stopped
     environment:
       PORT: "3000"
-      # Alamat internal backend, dipakai hanya di sisi server Next.js.
-      BACKEND_URL: http://backend:8080
     expose:
       - "3000"
     networks:
