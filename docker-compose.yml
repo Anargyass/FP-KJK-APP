@@ -1,0 +1,124 @@
+# Kerangka lokal Pemira (Triple S).
+# Hanya proxy yang dibuka ke laptop (localhost:8080).
+# db, backend, dan frontend tidak punya port yang dibuka ke host.
+#
+# Jaringan:
+#   dmz  : proxy, frontend, backend
+#   data : backend, db, migrate  (internal: true, tanpa akses keluar)
+# Proxy tidak punya jalur ke db, karena keduanya tidak berbagi jaringan.
+#
+# Catatan: folder backend/ dan frontend/ dibuat oleh tim aplikasi.
+# Sebelum ada Dockerfile di sana, `docker compose up --build` belum bisa jalan.
+
+name: pemira
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      # Dipakai deploy/db/00-roles.sh untuk membuat dua role (hanya saat volume kosong).
+      DB_MIGRATE_PASSWORD: ${DB_MIGRATE_PASSWORD}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+    volumes:
+      - pemira-db-data:/var/lib/postgresql/data
+      # Skrip di sini hanya jalan saat volume masih kosong (lihat deploy/db/README.md).
+      - ./deploy/db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - data
+
+  # Migrasi dan seed. Tidak ikut `docker compose up` (profile "migrasi").
+  # Dijalankan manual: docker compose run --rm migrate migrate
+  #                    docker compose run --rm migrate seed
+  migrate:
+    build: ./backend
+    image: pemira-backend:local
+    profiles: ["migrasi"]
+    command: ["migrate"]
+    environment:
+      APP_ENV: ${APP_ENV}
+      LOG_LEVEL: ${LOG_LEVEL}
+      TOTP_ISSUER: ${TOTP_ISSUER}
+      TOTP_ENC_KEY: ${TOTP_ENC_KEY}
+      SEED_STATUS: ${SEED_STATUS}
+      # Role migrasi (pemilik tabel), bukan role aplikasi.
+      DATABASE_URL: postgres://${DB_MIGRATE_USER}:${DB_MIGRATE_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - data
+
+  backend:
+    build: ./backend
+    image: pemira-backend:local
+    restart: unless-stopped
+    # Hanya variabel yang dibutuhkan backend yang diteruskan (bukan semua isi .env,
+    # supaya sandi superuser tidak ikut masuk ke container backend).
+    command: ["serve"]
+    environment:
+      APP_ENV: ${APP_ENV}
+      LOG_LEVEL: ${LOG_LEVEL}
+      TOTP_ISSUER: ${TOTP_ISSUER}
+      TOTP_ENC_KEY: ${TOTP_ENC_KEY}
+      COOKIE_SECURE: ${COOKIE_SECURE}
+      # Backend memakai role aplikasi (hak minimal), bukan role superuser.
+      DATABASE_URL: postgres://${DB_APP_USER}:${DB_APP_PASSWORD}@db:5432/${POSTGRES_DB}
+      PORT: "8080"
+    expose:
+      - "8080"
+    # Memakai subcommand bawaan binary (tanpa curl). Cek GET /health di 127.0.0.1:PORT.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/pemira-backend", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - dmz
+      - data
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+    expose:
+      - "3000"
+    networks:
+      - dmz
+
+  proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      # Satu-satunya port yang dibuka ke host. Lokal: http://localhost:8080
+      - "8080:80"
+    volumes:
+      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - dmz
+
+volumes:
+  pemira-db-data:
+
+networks:
+  dmz:
+    driver: bridge
+  data:
+    driver: bridge
+    internal: true
