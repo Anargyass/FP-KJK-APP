@@ -22,3 +22,9 @@ tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
 [dev-dependencies]
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
+
+# Argon2 sangat lambat tanpa optimasi; ini mempercepat tes dan build debug.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

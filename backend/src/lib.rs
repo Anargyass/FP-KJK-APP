@@ -5,7 +5,12 @@ pub mod log;
 pub mod routes;
 pub mod seed;
 
-use axum::{Router, routing::get};
+use axum::{
+    Router,
+    extract::DefaultBodyLimit,
+    middleware,
+    routing::{any, get, post},
+};
 use sqlx::PgPool;
 
 /// Migrasi di `backend/migrations`, ditanam ke binary saat kompilasi.
@@ -15,12 +20,24 @@ pub static MIGRASI: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
+    /// Tambahkan `Secure` pada cookie (wajib di HTTPS).
+    pub cookie_secure: bool,
 }
 
 /// Daftar semua route.
 pub fn app(state: AppState) -> Router {
+    routes::auth::siapkan_hash_palsu();
+    let tidak_ada = || async { error::AppError::tidak_ditemukan() };
+
     Router::new()
         .route("/health", get(routes::health::health))
-        .fallback(|| async { error::AppError::tidak_ditemukan() })
+        .route("/api/auth/login", post(routes::auth::login))
+        .route("/api/auth/logout", post(routes::auth::logout))
+        .route("/api/auth/me", get(routes::auth::me))
+        .route("/api/panitia/{*sisa}", any(routes::panitia::belum_ada))
+        .fallback(tidak_ada)
+        .method_not_allowed_fallback(tidak_ada)
+        .layer(DefaultBodyLimit::max(routes::badan::BATAS_BODY))
+        .layer(middleware::from_fn(routes::badan::wajib_json))
         .with_state(state)
 }
