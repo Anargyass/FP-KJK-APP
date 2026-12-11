@@ -32,7 +32,7 @@ mod tests {
             .acquire_timeout(Duration::from_secs(1))
             .connect_lazy("postgres://x:y@127.0.0.1:1/z")
             .unwrap();
-        let res = crate::app(AppState::new(db, false))
+        let res = crate::app(AppState::new(db, false, [0; 32]))
             .oneshot(Request::get("/health").body(Body::empty()).unwrap())
             .await
             .unwrap();

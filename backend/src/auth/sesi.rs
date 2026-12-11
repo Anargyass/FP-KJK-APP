@@ -10,6 +10,7 @@ pub const NAMA_COOKIE: &str = "pemira_sesi";
 /// Masa berlaku absolut (detik), RANCANGAN §6.
 pub const UMUR_PEMILIH: i64 = 900;
 pub const UMUR_MENUNGGU_MFA: i64 = 300;
+pub const UMUR_ADMIN: i64 = 1800;
 
 /// Sesi yang masih berlaku beserta pemiliknya.
 #[derive(Debug, Clone, sqlx::FromRow)]

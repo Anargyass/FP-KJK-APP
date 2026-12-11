@@ -55,6 +55,8 @@ pub async fn siapkan(status: &str) -> Siap {
 }
 
 pub struct Jawaban {
+    pub teks: String,
+    pub retry_after: Option<String>,
     pub status: u16,
     pub cookie: Option<String>,
     pub body: serde_json::Value,
@@ -74,7 +76,7 @@ impl Jawaban {
 }
 
 pub fn aplikasi(s: &Siap, cookie_secure: bool) -> Router {
-    pemira_backend::app(AppState::new(s.app.clone(), cookie_secure))
+    pemira_backend::app(AppState::new(s.app.clone(), cookie_secure, KUNCI))
 }
 
 /// Kirim satu request. `body` selain `None` otomatis berlabel JSON.
@@ -103,9 +105,15 @@ pub async fn jalankan(app: &Router, req: Request<Body>) -> Jawaban {
         .headers()
         .get("set-cookie")
         .map(|v| v.to_str().unwrap().to_string());
+    let retry_after = res
+        .headers()
+        .get("retry-after")
+        .map(|v| v.to_str().unwrap().to_string());
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     let body = serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null);
     Jawaban {
+        teks: String::from_utf8_lossy(&bytes).into_owned(),
+        retry_after,
         status,
         cookie,
         body,

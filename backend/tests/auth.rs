@@ -210,13 +210,13 @@ async fn uji_7_guard_role_dan_mfa() {
         (401, Some("PERLU_MFA"))
     );
 
-    // Setelah MFA (disimulasikan; endpoint MFA ada di B4) penjaga meloloskan.
+    // Setelah MFA (disimulasikan) penjaga meloloskan; 409 karena masih draft.
     sqlx::query("UPDATE sessions SET mfa_ok = true")
         .execute(&s.owner)
         .await
         .unwrap();
     assert_eq!(
         kirim(&app, "POST", TUTUP, Some(&admin), None).await.status,
-        404
+        409
     );
 }

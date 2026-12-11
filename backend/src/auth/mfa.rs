@@ -1,4 +1,23 @@
+use std::{collections::HashMap, sync::Mutex};
+
 use totp_rs::{Builder, Secret, Totp};
+
+/// Langkah waktu terakhir yang sudah dipakai tiap user, di memori.
+/// Satu kode TOTP hanya berlaku sekali (RFC 6238).
+#[derive(Default)]
+pub struct Terpakai(Mutex<HashMap<i64, u64>>);
+
+impl Terpakai {
+    /// `false` bila langkah ini, atau yang lebih baru, sudah pernah dipakai.
+    pub fn pakai(&self, user_id: i64, langkah: u64) -> bool {
+        let mut peta = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if peta.get(&user_id).is_some_and(|&lama| langkah <= lama) {
+            return false;
+        }
+        peta.insert(user_id, langkah);
+        true
+    }
+}
 
 /// Buat secret TOTP baru (160 bit) dalam base32, untuk disimpan di database.
 pub fn generate_secret() -> String {
@@ -78,6 +97,16 @@ mod tests {
         let url = otpauth_url(RFC, "Pemira", "panitia1").unwrap();
         assert!(url.starts_with("otpauth://totp/"));
         assert!(url.contains(RFC) && url.contains("issuer=Pemira") && url.contains("panitia1"));
+    }
+
+    #[test]
+    fn langkah_hanya_sekali_per_user() {
+        let t = Terpakai::default();
+        assert!(t.pakai(1, 10));
+        assert!(!t.pakai(1, 10));
+        assert!(!t.pakai(1, 9));
+        assert!(t.pakai(1, 11));
+        assert!(t.pakai(2, 10));
     }
 
     #[test]

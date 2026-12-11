@@ -30,10 +30,6 @@ pub struct Cek {
     kode: String,
 }
 
-fn konflik(kode: &'static str, pesan: &'static str) -> AppError {
-    AppError::new(StatusCode::CONFLICT, kode, pesan)
-}
-
 /// Satu transaksi: semua berhasil, atau tidak ada yang berubah.
 /// Keluar lebih awal membuat `tx` dibuang, dan itu berarti ROLLBACK.
 pub async fn catat_suara(
@@ -50,7 +46,10 @@ pub async fn catat_suara(
             .fetch_optional(&mut *tx)
             .await?;
     if status.as_deref() != Some("dibuka") {
-        return Err(konflik("STATUS_TIDAK_SESUAI", "Voting tidak sedang dibuka"));
+        return Err(AppError::konflik(
+            "STATUS_TIDAK_SESUAI",
+            "Voting tidak sedang dibuka",
+        ));
     }
 
     let ada: Option<i32> = sqlx::query_scalar("SELECT id FROM candidates WHERE id = $1")
@@ -70,7 +69,7 @@ pub async fn catat_suara(
     .execute(&mut *tx)
     .await?;
     if ubah.rows_affected() == 0 {
-        return Err(konflik("SUDAH_MEMILIH", "Kamu sudah memilih"));
+        return Err(AppError::konflik("SUDAH_MEMILIH", "Kamu sudah memilih"));
     }
 
     // Tanpa RETURNING (aplikasi tidak punya SELECT) dan tanpa id pemilih.
@@ -84,7 +83,7 @@ pub async fn catat_suara(
         .await
         .map_err(|error| match &error {
             sqlx::Error::Database(e) if e.is_unique_violation() => {
-                konflik("COBA_LAGI", "Terjadi bentrok, silakan coba lagi")
+                AppError::konflik("COBA_LAGI", "Terjadi bentrok, silakan coba lagi")
             }
             _ => AppError::from(error),
         })?;
@@ -126,15 +125,10 @@ pub async fn cek(
     Badan(cek): Badan<Cek>,
 ) -> Result<Json<Value>, AppError> {
     wajib_role(&sesi, info, &[PEMILIH])?;
-    if let Err(detik) = state.batas_cek.pakai(&sesi.id_hash, Instant::now()) {
-        let mut error = AppError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "TERLALU_SERING",
-            "Terlalu sering mencoba, tunggu sebentar",
-        );
-        error.retry_after = Some(detik);
-        return Err(error);
-    }
+    state
+        .batas_cek
+        .pakai(&sesi.id_hash, Instant::now())
+        .map_err(AppError::terlalu_sering)?;
 
     let kode = cek.kode.trim().to_ascii_uppercase();
     if kode.is_empty() || kode.len() > 32 || kode.contains('\0') {

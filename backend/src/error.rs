@@ -40,6 +40,20 @@ impl AppError {
         e
     }
 
+    pub fn terlalu_sering(detik: u64) -> Self {
+        let mut e = Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "TERLALU_SERING",
+            "Terlalu sering mencoba, tunggu sebentar",
+        );
+        e.retry_after = Some(detik);
+        e
+    }
+
+    pub fn konflik(kode: &'static str, pesan: &'static str) -> Self {
+        Self::new(StatusCode::CONFLICT, kode, pesan)
+    }
+
     pub fn tidak_ditemukan() -> Self {
         Self::new(
             StatusCode::NOT_FOUND,

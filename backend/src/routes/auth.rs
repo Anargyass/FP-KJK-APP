@@ -1,6 +1,9 @@
-//! Login, logout, dan "siapa saya" (KONTRAK A2).
+//! Login, MFA, logout, dan "siapa saya" (KONTRAK A2).
 
-use std::sync::LazyLock;
+use std::{
+    sync::LazyLock,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
 
 use axum::{
     Json,
@@ -15,8 +18,8 @@ use super::badan::Badan;
 use crate::{
     AppState,
     auth::{
-        guard::{self, Info, PEMILIH},
-        password,
+        guard::{self, Info, PANITIA, PEMILIH, PENGAWAS},
+        mfa, password, rahasia,
         sesi::{self, Sesi},
     },
     error::AppError,
@@ -146,6 +149,104 @@ pub async fn login(
         "perlu_mfa": perlu_mfa,
     });
     let cookie = sesi::cookie(&token, umur, state.cookie_secure);
+    Ok(([(header::SET_COOKIE, cookie)], Json(body)).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct KodeMfa {
+    #[serde(default)]
+    kode: String,
+}
+
+fn sesi_habis() -> AppError {
+    AppError::new(
+        StatusCode::UNAUTHORIZED,
+        "BELUM_LOGIN",
+        "Silakan masuk dulu",
+    )
+}
+
+/// Langkah kedua login admin: cek kode TOTP, lalu ganti sesi (KONTRAK A2).
+pub async fn verifikasi_mfa(
+    State(state): State<AppState>,
+    sesi: Sesi,
+    Info(mut k): Info,
+    headers: HeaderMap,
+    Badan(isi): Badan<KodeMfa>,
+) -> Result<Response, AppError> {
+    k.user_id = Some(sesi.user_id);
+    k.role = Some(sesi.role.clone());
+
+    // Hanya sesi admin yang sedang menunggu MFA. Pemilih selalu `mfa_ok`.
+    if sesi.mfa_ok {
+        log::catat_event(
+            Event::AksesDitolak,
+            &k,
+            403,
+            json!({ "butuh_role": [PANITIA, PENGAWAS] }),
+        );
+        return Err(AppError::new(
+            StatusCode::FORBIDDEN,
+            "AKSES_DITOLAK",
+            "Kamu tidak punya akses ke fitur ini",
+        ));
+    }
+    if isi.kode.len() != 6 || !isi.kode.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(AppError::validasi([("kode", "Harus 6 digit angka")]));
+    }
+
+    let lama = guard::token(&headers).ok_or_else(sesi_habis)?;
+    // Jatah diambil sebelum kode dicek, supaya request serentak ikut terhitung.
+    let Ok(ke) = state.batas_mfa.pakai(&sesi.id_hash, Instant::now()) else {
+        sesi::hapus(&state.db, lama).await?;
+        return Err(sesi_habis());
+    };
+
+    let (isi_secret, nonce): (Vec<u8>, Vec<u8>) =
+        sqlx::query_as("SELECT totp_secret_enc, totp_nonce FROM users WHERE id = $1")
+            .bind(sesi.user_id)
+            .fetch_one(&state.db)
+            .await?;
+    let secret = rahasia::dekripsi(&state.kunci_totp, sesi.user_id, &isi_secret, &nonce)
+        .map_err(AppError::server)?;
+    let kini = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(AppError::server)?
+        .as_secs();
+    let cocok = mfa::verify_code(&secret, &isi.kode, kini)
+        .is_some_and(|langkah| state.totp_terpakai.pakai(sesi.user_id, langkah));
+
+    if !cocok {
+        log::catat_event(
+            Event::MfaGagal,
+            &k,
+            401,
+            json!({ "username": sesi.username, "percobaan_ke": ke }),
+        );
+        if ke >= crate::MAKS_MFA {
+            sesi::hapus(&state.db, lama).await?;
+            return Err(sesi_habis());
+        }
+        return Err(AppError::new(
+            StatusCode::UNAUTHORIZED,
+            "MFA_GAGAL",
+            "Kode MFA salah",
+        ));
+    }
+
+    // Token baru setelah naik hak (cegah session fixation).
+    sesi::hapus(&state.db, lama).await?;
+    let token = sesi::buat(&state.db, sesi.user_id, true, sesi::UMUR_ADMIN).await?;
+    log::catat_event(
+        Event::LoginSukses,
+        &k,
+        200,
+        json!({ "username": sesi.username }),
+    );
+    let body = json!({
+        "user": { "id": sesi.user_id, "nama": sesi.nama, "role": sesi.role, "sudah_memilih": sesi.sudah_memilih },
+    });
+    let cookie = sesi::cookie(&token, sesi::UMUR_ADMIN, state.cookie_secure);
     Ok(([(header::SET_COOKIE, cookie)], Json(body)).into_response())
 }
 
