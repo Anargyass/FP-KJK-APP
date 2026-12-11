@@ -1,0 +1,5 @@
+node_modules
+.next
+mock
+*.tsbuildinfo
+lib/*.test.ts

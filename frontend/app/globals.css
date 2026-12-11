@@ -1,0 +1,64 @@
+/* Arah A "Coblos": bilik suara. Semua warna dan font hanya di :root. */
+:root {
+  --karton: #8a6440;
+  --karton2: #6e4d2f;
+  --karton-gelap: #4d351f;
+  --meja: #241710;
+  --kertas: #fffdf3;
+  --merah: #b10f2e;
+  --tinta: #16110d;
+  --ungu: #3b1163;
+  --kuning: #ffd447;
+  --kuning-gelap: #8c6a00;
+  --garis: #9db5c9;
+  --head: var(--font-judul), "Arial Narrow", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { min-height: 100vh; background: var(--meja); color: var(--tinta); font: 16px/1.45 var(--font-badan), system-ui, sans-serif; overflow-x: hidden; }
+h1, h2, h3 { font-family: var(--head); line-height: 1.02; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 4px solid var(--kuning); outline-offset: 3px; }
+
+.error { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: var(--kertas); color: var(--merah); border-left: 8px solid var(--merah); padding: 8px 12px; font: 800 1.25rem/1.3 var(--head); }
+.error button { min-height: 44px; padding: 0 14px; background: var(--kertas); border: 2px solid var(--tinta); color: var(--tinta); }
+
+.tunggu { min-height: 100vh; display: grid; place-content: center; padding: 20px; background: var(--karton2); color: var(--kertas); font: 600 1.4rem var(--head); }
+
+/* Login: buku daftar hadir di atas meja */
+.meja { min-height: 100vh; display: grid; place-items: center; padding: 24px 14px; background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.08) 0 3px, transparent 3px 11px), var(--karton2); }
+.meja :focus-visible { outline-color: var(--merah); }
+.buku { width: min(560px, 100%); position: relative; padding: 40px 26px 40px 56px; background: var(--kertas) repeating-linear-gradient(transparent 0 39px, var(--garis) 39px 40px); box-shadow: 0 22px 40px rgb(0 0 0 / 0.5); transform: rotate(-0.6deg); }
+.buku::before { content: ""; position: absolute; left: 14px; top: 16px; bottom: 16px; width: 18px; background: radial-gradient(circle, var(--meja) 6px, transparent 7px) 0 0 / 18px 40px; }
+.buku::after { content: ""; position: absolute; left: 46px; top: 0; bottom: 0; border-left: 2px solid var(--merah); }
+.buku h1 { font-weight: 800; font-size: clamp(2.2rem, 10vw, 3rem); line-height: 40px; }
+.buku p, .buku label { line-height: 40px; }
+.buku label { display: block; margin-top: 40px; font-weight: 700; }
+.buku input { display: block; width: 100%; height: 44px; border: 0; border-bottom: 3px dotted var(--tinta); background: transparent; font-weight: 600; font-size: 1.35rem; }
+.buku .error { margin-top: 24px; }
+.tombol-cap { min-height: 56px; margin-top: 40px; padding: 0 30px; border: 3px solid var(--tinta); background: var(--kuning); font: 800 1.4rem var(--head); box-shadow: 5px 5px 0 var(--tinta); }
+.tombol-cap:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--tinta); }
+.tombol-cap:disabled { opacity: 0.7; }
+
+/* App shell pemilih: bilik karton */
+.bilik { min-height: 100vh; background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.07) 0 3px, transparent 3px 11px), radial-gradient(120% 90% at 50% 30%, var(--karton), var(--karton2) 70%, var(--meja)); }
+.dinding { position: fixed; top: 0; bottom: 0; width: 7vw; background: linear-gradient(90deg, var(--karton-gelap), var(--karton2)); clip-path: polygon(0 0, 100% 9%, 100% 91%, 0 100%); pointer-events: none; }
+.dinding.kiri { left: 0; }
+.dinding.kanan { right: 0; transform: scaleX(-1); }
+.kepala { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; padding: 14px 8vw; color: var(--kertas); }
+.kepala b { display: block; font: 800 1.5rem var(--head); }
+.akun { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.akun button { min-height: 44px; padding: 0 14px; background: none; border: 2px solid var(--kertas); border-radius: 3px; color: var(--kertas); }
+.isi-bilik { max-width: 1000px; margin: 0 auto; padding: 6px 8vw 120px; }
+.lembar { background: var(--kertas); padding: 28px 20px; text-align: center; box-shadow: 0 18px 30px rgb(0 0 0 / 0.45); }
+.lembar h1 { font-size: 2.4rem; margin-bottom: 8px; }
+
+@media (max-width: 720px) {
+  .dinding { width: 10px; }
+  .kepala, .isi-bilik { padding-left: 20px; padding-right: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
