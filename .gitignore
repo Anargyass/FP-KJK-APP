@@ -1,0 +1,16 @@
+# rahasia
+.env
+.env.*
+!.env.example
+
+# rust
+target/
+
+# node / next
+node_modules/
+.next/
+out/
+
+# lain-lain
+*.log
+.DS_Store
