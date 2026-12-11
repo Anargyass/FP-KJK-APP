@@ -75,6 +75,13 @@ services:
       PORT: "8080"
     expose:
       - "8080"
+    # Memakai subcommand bawaan binary (tanpa curl). Cek GET /health di 127.0.0.1:PORT.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/pemira-backend", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     depends_on:
       db:
         condition: service_healthy

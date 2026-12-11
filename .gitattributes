@@ -1,0 +1,7 @@
+# Paksa akhir baris LF untuk file yang dijalankan Linux di dalam container.
+# Tanpa ini, core.autocrlf=true di Windows menulis CRLF dan skrip gagal
+# dengan "bad interpreter: /bin/sh^M".
+*.sh       text eol=lf
+*.sql      text eol=lf
+*.conf     text eol=lf
+Dockerfile text eol=lf
