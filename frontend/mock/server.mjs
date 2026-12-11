@@ -17,6 +17,17 @@ const pemilihan = {
   dibuka_at: null,
   ditutup_at: null,
 };
+const kandidat = [
+  [1, "Andi Pratama", "Informatika", "Budi Santoso", "Sistem Informasi", "Laporan dana kegiatan terbit tiap bulan."],
+  [2, "Citra Lestari", "Hukum", "Dewi Anggraini", "Akuntansi", "Ruang belajar buka sampai malam."],
+  [3, "Eko Saputra", "Teknik Elektro", "Fajar Nugroho", "Manajemen", "Dana UKM cair paling lama dua minggu."],
+].map(([nomor, nama_ketua, prodi_ketua, nama_wakil, prodi_wakil, visi]) => ({
+  id: nomor, nomor_urut: nomor, nama_ketua, prodi_ketua, nama_wakil, prodi_wakil, visi,
+}));
+const tandaTerima = new Set(); // hanya kode, tanpa pemilih dan tanpa kandidat
+const HURUF = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const kodeBaru = () =>
+  Array.from(randomBytes(12), (b, i) => (i && i % 4 === 0 ? "-" : "") + HURUF[b % HURUF.length]).join("");
 const sesi = new Map(); // token → { user, mfa_ok }
 
 function kirim(res, status, data, headers = {}) {
@@ -77,6 +88,31 @@ createServer(async (req, res) => {
   if (s.user.role !== "pemilih" && !s.mfa_ok) return gagal(res, 401, "PERLU_MFA", "Verifikasi MFA dulu");
 
   if (rute === "GET /api/pemilihan") return kirim(res, 200, pemilihan);
+
+  if (rute === "GET /api/kandidat") {
+    const cari = (url.searchParams.get("cari") ?? "").toLowerCase();
+    if (cari.length > 50) return gagal(res, 400, "VALIDASI", "Data belum lengkap");
+    return kirim(res, 200, kandidat.filter((k) =>
+      k.nama_ketua.toLowerCase().includes(cari) || k.nama_wakil.toLowerCase().includes(cari)));
+  }
+  if (rute === "POST /api/suara" || rute === "POST /api/tanda-terima/cek") {
+    if (s.user.role !== "pemilih") return gagal(res, 403, "AKSES_DITOLAK", "Kamu tidak punya akses ke fitur ini");
+  }
+  if (rute === "POST /api/suara") {
+    if (!kandidat.some((k) => k.id === body.kandidat_id)) return gagal(res, 400, "VALIDASI", "Data belum lengkap");
+    if (pemilihan.status !== "dibuka") return gagal(res, 409, "STATUS_TIDAK_SESUAI", "Voting tidak sedang dibuka");
+    if (s.user.sudah_memilih) return gagal(res, 409, "SUDAH_MEMILIH", "Kamu sudah memilih");
+    s.user.sudah_memilih = true;
+    const kode = kodeBaru();
+    tandaTerima.add(kode);
+    return kirim(res, 201, { kode_tanda_terima: kode });
+  }
+  if (rute === "POST /api/tanda-terima/cek") {
+    const kini = Date.now();
+    s.cek = (s.cek ?? []).filter((t) => kini - t < 60_000);
+    if (s.cek.push(kini) > 10) return gagal(res, 429, "TERLALU_SERING", "Terlalu sering mencoba, tunggu sebentar");
+    return kirim(res, 200, { tercatat: tandaTerima.has(body.kode) });
+  }
 
   return gagal(res, 404, "TIDAK_DITEMUKAN", "Tidak ditemukan");
 }).listen(PORT, HOST, () => console.log(`mock API di http://${HOST}:${PORT} (status ${pemilihan.status})`));

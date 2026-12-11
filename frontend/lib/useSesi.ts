@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, pesanError } from "./api";
 import { tujuanSesi } from "./rute";
+import { KUNCI_KODE } from "./surat";
 import type { Me, Pemilihan, Role } from "./types";
 
 /**
@@ -35,6 +36,7 @@ export function useSesi(boleh: Role) {
   }, [muat]);
 
   async function keluar() {
+    sessionStorage.removeItem(KUNCI_KODE);
     try {
       await api("/auth/logout", {});
       router.replace("/login");

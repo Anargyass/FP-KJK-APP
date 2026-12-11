@@ -1,5 +1,5 @@
 "use client";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { api, pesanError } from "@/lib/api";
@@ -12,6 +12,10 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [memeriksa, setMemeriksa] = useState(false);
+
+  useEffect(() => {
+    if (location.search === "?sesi=habis") setError("Sesi berakhir. Silakan masuk lagi.");
+  }, []);
 
   async function masuk(event: FormEvent) {
     event.preventDefault();

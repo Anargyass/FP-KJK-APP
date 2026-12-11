@@ -17,6 +17,7 @@ export async function api<T = void>(path: string, body?: unknown): Promise<T> {
     res = await fetch("/api" + path, {
       method: body === undefined ? "GET" : "POST",
       credentials: "same-origin", // cookie sesi ikut dikirim
+      signal: AbortSignal.timeout(15_000), // jangan menggantung bila server diam
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
