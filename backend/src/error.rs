@@ -1,33 +1,79 @@
+//! Bentuk error seragam (KONTRAK A0): `{ "kode", "message", "errors"? }`.
+
 use std::collections::BTreeMap;
 
 use axum::{
     Json,
-    http::StatusCode,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
 
-/// Bentuk error seragam: `{ "message": ..., "errors": { field: pesan } }`.
 #[derive(Debug, Serialize)]
-pub struct ApiError {
+pub struct AppError {
     #[serde(skip)]
     pub status: StatusCode,
-    pub message: String,
-    pub errors: BTreeMap<String, String>,
+    pub kode: &'static str,
+    pub message: &'static str,
+    /// Hanya ada pada `VALIDASI`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub errors: Option<BTreeMap<&'static str, &'static str>>,
+    /// Isi header `Retry-After` (detik) untuk 429.
+    #[serde(skip)]
+    pub retry_after: Option<u64>,
 }
 
-impl ApiError {
-    pub fn new(status: StatusCode, message: impl Into<String>) -> Self {
+impl AppError {
+    pub fn new(status: StatusCode, kode: &'static str, message: &'static str) -> Self {
         Self {
             status,
-            message: message.into(),
-            errors: BTreeMap::new(),
+            kode,
+            message,
+            errors: None,
+            retry_after: None,
         }
+    }
+
+    pub fn validasi(errors: impl IntoIterator<Item = (&'static str, &'static str)>) -> Self {
+        let mut e = Self::new(StatusCode::BAD_REQUEST, "VALIDASI", "Data belum lengkap");
+        e.errors = Some(errors.into_iter().collect());
+        e
+    }
+
+    pub fn tidak_ditemukan() -> Self {
+        Self::new(
+            StatusCode::NOT_FOUND,
+            "TIDAK_DITEMUKAN",
+            "Data tidak ditemukan",
+        )
+    }
+
+    /// 500: detail hanya ke log, pengguna menerima pesan umum.
+    pub fn server(detail: impl std::fmt::Display) -> Self {
+        tracing::error!(error = %detail, "kesalahan server");
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SERVER",
+            "Terjadi kesalahan, coba lagi",
+        )
     }
 }
 
-impl IntoResponse for ApiError {
+impl From<sqlx::Error> for AppError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::server(error)
+    }
+}
+
+impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        (self.status, Json(self)).into_response()
+        let retry_after = self.retry_after;
+        let mut response = (self.status, Json(self)).into_response();
+        if let Some(detik) = retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, detik.into());
+        }
+        response
     }
 }
