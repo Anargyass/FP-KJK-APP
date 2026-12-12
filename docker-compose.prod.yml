@@ -1,0 +1,109 @@
+# Compose untuk vm-dmz (Azure). Dijalankan di folder /opt/pemira di vm-dmz.
+#
+# - Image diambil dari GHCR (dibangun GitHub Actions, lihat .github/workflows/ghcr.yml).
+#   Tidak ada build di VM.
+# - Tidak ada service db. PostgreSQL jalan di vm-data (10.10.2.4), tanpa Docker.
+# - Semua variabel rahasia dibaca dari .env.prod (tidak ditulis di file ini).
+#
+# Jaringan:
+#   edge   : hanya proxy, terhubung ke internet lewat port 80/443
+#   web    : proxy, frontend, backend. internal, tanpa jalur keluar
+#   egress : backend dan migrate. Butuh jalur keluar ke vm-data:5432
+#
+# Perintah (lihat docs/DEPLOY-AZURE.md untuk langkah lengkap):
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod pull
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod --profile migrasi run --rm migrate migrate
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod --profile migrasi run --rm migrate seed
+
+name: pemira
+
+# Log tetap JSON ke stdout (dibaca Docker). Dirotasi supaya disk vm-dmz tidak penuh.
+x-log: &log
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  proxy:
+    # SLOT WAF: anggota kelompok yang memegang WAF mengganti image ini dengan
+    # Nginx + ModSecurity + OWASP CRS. Agent tidak memasang WAF.
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    logging: *log
+    ports:
+      - "80:80"
+      # HTTPS belum aktif (langkah lanjutan, lihat docs/DEPLOY-AZURE.md).
+      # Port 443 sudah dibuka di sini, tetapi belum ada listener TLS di default.conf.
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - edge
+      - web
+
+  frontend:
+    image: ghcr.io/anargyass/fp-kjk-app-frontend:${TAG:-latest}
+    restart: unless-stopped
+    logging: *log
+    # Tidak ada env: frontend memanggil /api lewat proxy, bukan langsung ke backend.
+    expose:
+      - "3000"
+    networks:
+      - web
+
+  backend:
+    image: ghcr.io/anargyass/fp-kjk-app-backend:${TAG:-latest}
+    restart: unless-stopped
+    logging: *log
+    command: ["serve"]
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TOTP_ISSUER: ${TOTP_ISSUER:-Pemira}
+      TOTP_ENC_KEY: ${TOTP_ENC_KEY:?isi TOTP_ENC_KEY di .env.prod}
+      # false selama belum HTTPS. Kalau true tapi lewat http, login gagal.
+      COOKIE_SECURE: ${COOKIE_SECURE:?isi COOKIE_SECURE di .env.prod (false sampai HTTPS aktif)}
+      # Role aplikasi (hak minimal), bukan role migrasi atau superuser.
+      DATABASE_URL: postgres://pemira_app:${DB_APP_PASSWORD:?isi DB_APP_PASSWORD di .env.prod}@${DB_HOST:-10.10.2.4}:5432/${DB_NAME:-pemira}
+      PORT: "8080"
+    expose:
+      - "8080"
+    # Subcommand bawaan binary (tanpa curl). Cek GET /health di 127.0.0.1:PORT.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/pemira-backend", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - web
+      - egress
+
+  # Migrasi dan seed. Tidak ikut `up` (profile "migrasi"). Jalankan sekali per rilis yang butuh.
+  migrate:
+    image: ghcr.io/anargyass/fp-kjk-app-backend:${TAG:-latest}
+    profiles: ["migrasi"]
+    command: ["migrate"]
+    logging: *log
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TOTP_ISSUER: ${TOTP_ISSUER:-Pemira}
+      TOTP_ENC_KEY: ${TOTP_ENC_KEY:?isi TOTP_ENC_KEY di .env.prod}
+      SEED_STATUS: ${SEED_STATUS:-draft}
+      # Role migrasi (pemilik tabel), hanya dipakai di sini.
+      DATABASE_URL: postgres://pemira_migrate:${DB_MIGRATE_PASSWORD:?isi DB_MIGRATE_PASSWORD di .env.prod}@${DB_HOST:-10.10.2.4}:5432/${DB_NAME:-pemira}
+    networks:
+      - egress
+
+networks:
+  edge:
+    driver: bridge
+  web:
+    driver: bridge
+    internal: true
+  egress:
+    driver: bridge
