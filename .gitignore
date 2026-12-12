@@ -1,7 +1,9 @@
 # rahasia
 .env
 .env.*
+.env.prod
 !.env.example
+!.env.prod.example
 
 # rust
 target/
