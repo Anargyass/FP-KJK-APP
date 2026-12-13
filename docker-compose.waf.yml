@@ -1,0 +1,23 @@
+services:
+  proxy:
+    image: owasp/modsecurity-crs:nginx
+    ports: !override
+      - "127.0.0.1:8080:8080"
+    environment:
+      MODSEC_RULE_ENGINE: "On"
+      MODSEC_REQ_BODY_ACCESS: "On"
+      MODSEC_AUDIT_ENGINE: "RelevantOnly"
+      MODSEC_AUDIT_LOG_FORMAT: "JSON"
+      MODSEC_AUDIT_LOG_PARTS: "AZ"
+      MODSEC_DEBUG_LOGLEVEL: "0"
+    volumes: !override
+      - ./deploy/nginx/waf/default.conf:/etc/nginx/templates/conf.d/default.conf.template:ro
+      - ./deploy/nginx/waf/logging.conf:/etc/nginx/templates/conf.d/logging.conf.template:ro
+      - ./deploy/nginx/waf/rate-limit.conf:/etc/nginx/conf.d/rate-limit.conf:ro
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
