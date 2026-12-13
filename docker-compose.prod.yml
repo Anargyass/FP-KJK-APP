@@ -33,6 +33,7 @@ services:
 
     ports:
       - "80:8080"
+      - "443:8443"
 
     environment:
       MODSEC_RULE_ENGINE: "On"
@@ -46,6 +47,8 @@ services:
       - ./deploy/nginx/waf/default.conf:/etc/nginx/templates/conf.d/default.conf.template:ro
       - ./deploy/nginx/waf/logging.conf:/etc/nginx/templates/conf.d/logging.conf.template:ro
       - ./deploy/nginx/waf/rate-limit.conf:/etc/nginx/conf.d/rate-limit.conf:ro
+      - /var/www/certbot:/var/www/certbot:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
 
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
