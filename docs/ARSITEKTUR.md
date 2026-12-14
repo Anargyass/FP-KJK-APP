@@ -99,12 +99,14 @@ Hak `pemira_app` sengaja sempit:
 | Panitia | Export daftar hadir maksimal 1x per menit (429); aksi panitia wajib `Content-Type: JSON` (415) | backend |
 | Database | Role terpisah, hak minimum, `ballots` INSERT-only | migrasi |
 | Log | Log JSON ke stdout: `login_sukses`, `login_gagal`, `mfa_gagal`, `akses_ditolak`, `suara_masuk` (tanpa pilihan kandidat), `aksi_panitia` | backend |
+| Host & SSH | Login `root` dan password dimatikan, `MaxAuthTries 3`, hanya SSH key | `vm-dmz` & `vm-data` (`deploy/hardening/`) |
+| Deteksi host | `auditd` memantau `/etc/cron*` + `/var/spool/cron/crontabs` (`cron_mod`) dan `curl`/`wget` (`tool_download`) | `vm-dmz` & `vm-data` (`docs/HARDENING.md`) |
 
 ### Belum ada (bagian anggota kelompok / tahap Azure)
 
 - Deploy ke Azure: VNet, NSG, VM.
 - WAF: Nginx + ModSecurity + OWASP CRS (slot sudah disiapkan di konfigurasi Nginx).
 - Batas percobaan per IP (rencana di Nginx/WAF). Penghitung batas di aplikasi tersimpan di memori dan kembali nol saat backend restart.
-- Hardening host dan auditd.
+- Pembatasan koneksi keluar final (`ufw` & `NSG outbound` `vm-data`, dipasang setelah Azure Monitor Agent aktif).
 - Log Analytics dan alert.
 - Lockout akun dan CRUD kandidat **dibuang atas keputusan tim** (pemangkasan scope).
