@@ -84,12 +84,43 @@ Hak `pemira_app` sengaja sempit:
 - `candidates`: **SELECT saja** (migrasi `0005`). Kandidat diisi lewat seed oleh `pemira_migrate`.
 - `sessions`, `tanda_terima`: sesuai kebutuhan fitur.
 
+## Produksi di Azure
+
+Diagram di atas adalah susunan **lokal** (satu `docker-compose.yml`). Di Azure, database dipindah ke VM sendiri:
+
+```mermaid
+flowchart LR
+    U[Browser] -->|HTTPS :443| P
+    subgraph dmz["vm-dmz 40.83.91.116 / 10.10.1.4 (nsg-dmz)"]
+        P[proxy<br/>Nginx + ModSecurity + OWASP CRS]
+        F[frontend<br/>Next.js]
+        B[backend<br/>Rust Axum]
+    end
+    subgraph data["vm-data 10.10.2.4, tanpa IP publik (nsg-data)"]
+        D[(PostgreSQL 16)]
+    end
+    P -->|/| F
+    P -->|/api/| B
+    B -->|TLS wajib, pemira_app, 5432| D
+```
+
+| Bagian | Isi |
+|---|---|
+| Alamat | `https://pemira-k3.eastasia.cloudapp.azure.com` (HTTP otomatis dialihkan ke HTTPS, kode 308) |
+| vm-dmz | Docker Compose `docker-compose.prod.yml`: `proxy`, `frontend`, `backend`. Image diambil dari GHCR, versinya dikunci lewat `TAG=sha-…` di `.env.prod` |
+| vm-data | PostgreSQL 16 langsung di Ubuntu (tanpa Docker). Hanya menerima `10.10.1.4` |
+| nsg-dmz | Dari internet hanya 80 dan 443. SSH (22) hanya dari IP anggota kelompok |
+| nsg-data | 5432 dan 22 hanya dari subnet DMZ. Lalu lintas VNet lain ditolak |
+| HTTPS | Sertifikat Let's Encrypt, TLS 1.2/1.3. Pertukaran kunci memakai **X25519MLKEM768** (post-quantum hybrid) secara bawaan OpenSSL 3.5 di image proxy; browser lama otomatis turun ke X25519 |
+
+Panduan langkahnya ada di [DEPLOY-AZURE.md](DEPLOY-AZURE.md), hardening VM di [HARDENING.md](HARDENING.md).
+
 ## Lapisan keamanan
 
 | Lapisan | Yang sudah ada | Di mana |
 |---|---|---|
-| Jaringan | Zona `dmz` dan `data`, db tanpa akses keluar, hanya proxy yang membuka port | `docker-compose.yml` |
-| Proxy | Security header (`nosniff`, `X-Frame-Options: DENY`, Referrer-Policy), batas body 1 MB (8 KB untuk `/api/`) | `deploy/nginx/default.conf` |
+| Jaringan | Lokal: zona `dmz` dan `data`, db tanpa akses keluar, hanya proxy yang membuka port. Azure: dua VM, NSG default deny, vm-data tanpa IP publik | `docker-compose.yml`, NSG Azure |
+| Proxy / WAF | ModSecurity + OWASP CRS; HTTPS (TLS 1.2/1.3, post-quantum hybrid); batas 10 request/menit per IP untuk `/api/auth/login` dan `/api/auth/mfa` (429); security header (`nosniff`, `X-Frame-Options: DENY`, Referrer-Policy), versi Nginx disembunyikan, batas body 1 MB (8 KB untuk `/api/`) | `deploy/nginx/waf/` |
 | Halaman web | Content-Security-Policy | `frontend/next.config.ts` |
 | Login | Password Argon2, pesan gagal sama untuk username salah atau password salah; maksimal 5 percobaan per menit per username (429) | backend |
 | MFA | TOTP wajib untuk panitia dan pengawas; 5 kali salah = sesi dihapus; satu kode hanya sekali pakai | backend |
@@ -102,11 +133,15 @@ Hak `pemira_app` sengaja sempit:
 | Host & SSH | Login `root` dan password dimatikan, `MaxAuthTries 3`, hanya SSH key, `ufw` inbound ketat + `fail2ban` (`sshd`), paket OS ter-update | `vm-dmz` & `vm-data` (`deploy/hardening/`) |
 | Deteksi host | `auditd` memantau `/etc/cron*` + `/var/spool/cron/crontabs` (`cron_mod`) dan `curl`/`wget` (`tool_download`) | `vm-dmz` & `vm-data` (`docs/HARDENING.md`) |
 
-### Belum ada (bagian anggota kelompok / tahap Azure)
+### Belum ada / sedang dikerjakan
 
-- Deploy ke Azure: VNet, NSG, VM.
-- WAF: Nginx + ModSecurity + OWASP CRS (slot sudah disiapkan di konfigurasi Nginx).
-- Batas percobaan per IP (rencana di Nginx/WAF). Penghitung batas di aplikasi tersimpan di memori dan kembali nol saat backend restart.
-- Pembatasan koneksi keluar final (`ufw` & `NSG outbound` `vm-data`, dipasang setelah Azure Monitor Agent aktif).
-- Log Analytics dan alert.
+- Log Analytics, Azure Monitor Agent, dan alert (anggota logging).
+- Pembatasan koneksi keluar final `vm-data` (`ufw` & `NSG outbound`), dipasang setelah Azure Monitor Agent aktif.
+- Header HSTS di proxy (menunggu PR branch `fix/waf-hsts`).
+- Hardening container Docker (`read_only`, `cap_drop`, `no-new-privileges`, batas memori). Lihat bagian keterbatasan di [HARDENING.md](HARDENING.md).
+
+### Keterbatasan yang diketahui
+
+- Penghitung batas login di aplikasi tersimpan di memori dan kembali nol saat backend restart. Batas per IP di Nginx tetap berlaku.
+- Login yang ditolak karena terlalu sering (429) tidak menulis event `login_gagal` di log aplikasi; jejaknya ada di log akses Nginx (status 429).
 - Lockout akun dan CRUD kandidat **dibuang atas keputusan tim** (pemangkasan scope).

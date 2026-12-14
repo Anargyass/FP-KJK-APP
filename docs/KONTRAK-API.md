@@ -276,7 +276,7 @@ Backend menulis **satu objek JSON per baris ke stdout**. Docker menyimpannya, la
 **Field tambahan per event**
 | `event` | level | Kapan | Tambahan |
 |---|---|---|---|
-| `login_gagal` | WARN | password salah, akun tak ada, atau akun terkunci | `username` (dipotong 32 karakter), `alasan`: `password_salah` \| `tidak_ada` \| `terkunci` |
+| `login_gagal` | WARN | password salah atau akun tak ada | `username` (dipotong 32 karakter), `alasan`: `password_salah` \| `tidak_ada`. (Versi repo: alasan `terkunci` tidak ada karena lockout dibuang; login yang ditolak 429 tidak dicatat sebagai `login_gagal`.) |
 | `login_sukses` | INFO | pemilih lulus password; admin lulus MFA | `username` |
 | `mfa_gagal` | WARN | kode TOTP salah | `username`, `percobaan_ke` |
 | `akses_ditolak` | WARN | 403 role salah, atau 401 `PERLU_MFA` | `butuh_role` (array) |

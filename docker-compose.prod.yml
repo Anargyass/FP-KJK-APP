@@ -84,8 +84,9 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TOTP_ISSUER: ${TOTP_ISSUER:-Pemira}
       TOTP_ENC_KEY: ${TOTP_ENC_KEY:?isi TOTP_ENC_KEY di .env.prod}
-      # false selama belum HTTPS. Kalau true tapi lewat http, login gagal.
-      COOKIE_SECURE: ${COOKIE_SECURE:?isi COOKIE_SECURE di .env.prod (false sampai HTTPS aktif)}
+      # Produksi sudah HTTPS, jadi true (cookie hanya dikirim lewat HTTPS).
+      # Isi false hanya bila menjalankan tanpa HTTPS, karena true lewat http membuat login gagal.
+      COOKIE_SECURE: ${COOKIE_SECURE:?isi COOKIE_SECURE di .env.prod (true untuk produksi HTTPS)}
       # Role aplikasi (hak minimal), bukan role migrasi atau superuser.
       DATABASE_URL: postgres://pemira_app:${DB_APP_PASSWORD:?isi DB_APP_PASSWORD di .env.prod}@${DB_HOST:-10.10.2.4}:5432/${DB_NAME:-pemira}
       PORT: "8080"
