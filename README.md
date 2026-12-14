@@ -47,7 +47,8 @@ triple-s/
 ├─ frontend/             ← aplikasi Next.js (tim aplikasi)
 └─ deploy/
    ├─ nginx/default.conf ← proxy: rute / dan /api/, security headers, slot WAF
-   └─ db/                ← skrip init: 00-roles.sh (role migrasi dan aplikasi)
+   ├─ db/                ← skrip init: 00-roles.sh (role migrasi dan aplikasi)
+   └─ hardening/         ← skrip hardening SSH & aturan auditd untuk vm-dmz dan vm-data
 ```
 
 ## Jaringan
@@ -68,7 +69,7 @@ Proxy tidak punya jalur ke database. Backend jadi satu-satunya jembatan ke db.
 | Azure: VNet, NSG, VM | Anggota kelompok | Di luar repo ini |
 | WAF: Nginx + ModSecurity + OWASP CRS | Anggota kelompok | Slot ada di `deploy/nginx/default.conf` |
 | VM database, zona data, grant final | Anggota kelompok | Usulan grant dari aplikasi |
-| Hardening host dan auditd | Anggota kelompok | |
+| Hardening host dan auditd | Anggota kelompok | Skrip di `deploy/hardening/`, panduan di `docs/HARDENING.md` |
 | Log Analytics dan alert | Anggota kelompok | Aplikasi menulis log JSON ke stdout |
 
 ## Akun demo
@@ -98,6 +99,7 @@ Seed membuat 12 akun dan 2 pasangan kandidat. **Password tidak disimpan di repo*
 | [docs/KONTRAK-API.md](docs/KONTRAK-API.md) | Daftar endpoint, format request/response, kode error, log |
 | [docs/PENJELASAN-BE.md](docs/PENJELASAN-BE.md) | Penjelasan kode backend |
 | [docs/PENJELASAN-FE.md](docs/PENJELASAN-FE.md) | Penjelasan kode frontend |
+| [docs/HARDENING.md](docs/HARDENING.md) | Hardening SSH, aturan auditd, bukti uji, dan integrasi Log Analytics |
 | [tools/totp.mjs](tools/totp.mjs) | Pembuat kode MFA untuk demo |
 
 ## Catatan teknis
