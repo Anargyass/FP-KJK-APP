@@ -1,5 +1,10 @@
 # Panduan Azure dari Nol (bagian: Azure, firewall, deploy)
 
+> **Keterangan status terkini (2026-12-14; isi panduan di bawah tidak diubah):**
+> - **Tahap 2 sudah selesai:** database berjalan di VM-Data (PostgreSQL 16 tanpa Docker), VM-DMZ menjalankan `docker-compose.prod.yml` dengan image dari GHCR. Langkah deploy yang berlaku sekarang ada di [docs/DEPLOY-AZURE.md](../../docs/DEPLOY-AZURE.md).
+> - **HTTPS dan WAF aktif** di `https://pemira-k3.eastasia.cloudapp.azure.com`, dan `COOKIE_SECURE=true`. Bagian panduan ini yang menyebut `COOKIE_SECURE=false`, `http://40.83.91.116`, atau build image di VM adalah keadaan Tahap 1.
+> - **Hardening VM** (SSH, `auditd`, `ufw`, `fail2ban`, `hostssl`) tercatat di [docs/HARDENING.md](../../docs/HARDENING.md). Pembatasan internet keluar VM-Data (§5.3 no. 4) masih menunggu Azure Monitor Agent.
+
 Panduan ini untuk yang **belum pernah pakai Azure sama sekali**. Semua langkah lewat website **Azure Portal** (https://portal.azure.com), tanpa perintah Azure khusus.
 
 Target akhir bagian ini:

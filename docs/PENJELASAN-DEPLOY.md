@@ -9,7 +9,8 @@
   - **Image dari GHCR, bukan build di VM:** versi yang diuji sama dengan versi yang jalan.
   - **Dua role database:** `pemira_migrate` pemilik tabel; `pemira_app` hanya hak minimal.
   - **Jaringan Docker:** frontend dan proxy tidak punya jalur keluar; hanya backend yang boleh bicara ke database.
-  - **Cookie Secure ditunda:** `COOKIE_SECURE=false` sampai HTTPS aktif. Ini keputusan sadar, bukan kelalaian.
+  - **HTTPS + WAF di depan:** proxy memakai ModSecurity + OWASP CRS, sertifikat Let's Encrypt, dan cookie `Secure` (`COOKIE_SECURE=true`).
+  - **Koneksi DB terenkripsi:** vm-data hanya menerima koneksi TLS (`hostssl`) dari vm-dmz. Detail pengamanan server ada di `docs/HARDENING.md`.
 
 ---
 
@@ -17,19 +18,19 @@
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|HTTP :80| P[proxy<br/>Nginx]
+  B[Browser] -->|HTTPS :443| P[proxy<br/>Nginx + WAF]
   P -->|/| F[frontend<br/>Next.js]
   P -->|/api/| BE[backend<br/>Rust]
-  BE -->|SQL, pemira_app<br/>5432| DB[(PostgreSQL<br/>vm-data)]
-  MG[migrate<br/>sekali] -->|SQL, pemira_migrate<br/>5432| DB
+  BE -->|SQL + TLS, pemira_app<br/>5432| DB[(PostgreSQL<br/>vm-data)]
+  MG[migrate<br/>sekali] -->|SQL + TLS, pemira_migrate<br/>5432| DB
 ```
 
 Langkah satu permintaan login:
-1. Browser membuka `http://40.83.91.116/`. Port 80 di vm-dmz diteruskan ke container `proxy`.
-2. Nginx (`deploy/nginx/default.conf`) mengirim `/` ke `frontend` dan `/api/` ke `backend`.
+1. Browser membuka `https://pemira-k3.eastasia.cloudapp.azure.com/`. Port 443 di vm-dmz diteruskan ke container `proxy`. Akses lewat `http://` dialihkan ke `https://`.
+2. Nginx + WAF (`deploy/nginx/waf/default.conf`) memeriksa permintaan dengan aturan OWASP CRS dan membatasi percobaan login, lalu mengirim `/` ke `frontend` dan `/api/` ke `backend`.
 3. Backend memeriksa password dan kode TOTP, lalu membaca tabel `users` lewat role `pemira_app`.
-4. Database menjawab lewat port 5432 ke 10.10.2.4. Hanya IP 10.10.1.4 (vm-dmz) yang diizinkan `pg_hba`.
-5. Backend mengembalikan cookie sesi (HttpOnly, SameSite=Strict). Saat HTTPS aktif, ditambah Secure.
+4. Database menjawab lewat port 5432 ke 10.10.2.4, dengan koneksi TLS. Hanya IP 10.10.1.4 (vm-dmz) yang diizinkan `pg_hba` (`hostssl`).
+5. Backend mengembalikan cookie sesi (HttpOnly, SameSite=Strict, Secure).
 
 ---
 
@@ -42,7 +43,8 @@ Langkah satu permintaan login:
 | `docker-compose.prod.yml` | Mendefinisikan empat service (proxy, frontend, backend, migrate), tiga jaringan, dan batas log | vm-dmz |
 | `.env.prod.example` | Contoh isi `.env.prod`. Semua nilai palsu. File asli hanya ada di VM | Disalin ke vm-dmz |
 | `.github/workflows/ghcr.yml` | Membangun dan mengirim image backend dan frontend ke GHCR setiap push ke main | GitHub Actions |
-| `deploy/nginx/default.conf` | Aturan proxy: `/health`, `/api/`, `/`, dan header keamanan | Dibaca container proxy |
+| `deploy/nginx/waf/` | Konfigurasi proxy produksi: HTTPS, WAF, rate limit login, log, `/health`, `/api/`, `/`, dan header keamanan | Dibaca container proxy |
+| `deploy/nginx/default.conf` | Konfigurasi proxy untuk jalan lokal (tanpa HTTPS) | Docker Compose lokal |
 | `docs/DEPLOY-AZURE.md` | Panduan langkah demi langkah | Dibaca manusia |
 
 ---
@@ -59,13 +61,13 @@ Supaya database berada di VM sendiri dengan aturan jaringan sendiri (NSG dan pg_
 Tabel `ballots` hanya berisi `id` dan `kandidat_id`. Tidak ada `user_id`. Lihat `backend/migrations/0001_skema.sql:1` (komentar tentang relasi yang sengaja tidak dibuat) dan `backend/migrations/0001_skema.sql:38` (definisi tabel).
 
 **4. Kenapa frontend tidak bisa keluar internet, tapi backend bisa?**
-Frontend hanya perlu menjawab proxy. Backend perlu keluar ke vm-data. Jaringan `web` bersifat `internal: true` (tanpa jalur keluar), sedangkan `egress` tidak. Lihat `docker-compose.prod.yml:103-110` (definisi jaringan) dan `docker-compose.prod.yml:83-84` (backend ikut `egress`).
+Frontend hanya perlu menjawab proxy. Backend perlu keluar ke vm-data. Jaringan `web` bersifat `internal: true` (tanpa jalur keluar), sedangkan `egress` tidak. Lihat `docker-compose.prod.yml:122-129` (definisi jaringan) dan `docker-compose.prod.yml:103-104` (backend ikut `egress`).
 
-**5. Kenapa cookie belum Secure?**
-Cookie Secure hanya dikirim lewat HTTPS. Sekarang aplikasi masih lewat http, jadi browser akan menolak cookie dan login gagal. Nilainya diatur lewat `.env.prod`. Lihat `docker-compose.prod.yml:69` (wajib diisi) dan `backend/src/config.rs:59` (aturan nilai `true` atau `false`).
+**5. Kenapa cookie sekarang Secure, dan kenapa dulu belum?**
+Cookie Secure hanya dikirim lewat HTTPS. Selama aplikasi masih lewat http, nilainya `false` supaya login tetap jalan. Setelah HTTPS aktif, nilainya diubah ke `true`, jadi cookie sesi tidak pernah lewat jalur tanpa enkripsi. Nilainya diatur lewat `.env.prod`. Lihat `docker-compose.prod.yml:89` (wajib diisi) dan `backend/src/config.rs:59` (aturan nilai `true` atau `false`).
 
 **6. Kenapa migrasi tidak jalan sendiri saat `up`?**
-Migrasi mengubah struktur database. Harus dijalankan sadar, sekali, dan urutannya dikontrol. Service `migrate` ada di profile `migrasi`, jadi `up -d` tidak menyentuhnya. Lihat `docker-compose.prod.yml:89`.
+Migrasi mengubah struktur database. Harus dijalankan sadar, sekali, dan urutannya dikontrol. Service `migrate` ada di profile `migrasi`, jadi `up -d` tidak menyentuhnya. Lihat `docker-compose.prod.yml:109`.
 
 ---
 
@@ -75,16 +77,20 @@ Migrasi mengubah struktur database. Harus dijalankan sadar, sekali, dan urutanny
 - **`APP_ENV` tidak diteruskan ke container.** Backend tidak membacanya (tidak ada di `backend/src/config.rs`). Env yang diteruskan hanya yang dibaca backend.
 - **`DB_HOST` dan `DB_NAME` punya nilai default** (`10.10.2.4` dan `pemira`), sesuai kesepakatan infrastruktur.
 - **Sandi database harus URL-safe** (huruf, angka, `-`, `_`). Karakter lain merusak `DATABASE_URL`. Skrip vm-data menolak sandi yang tidak sesuai.
-- **Port 443 sudah dipetakan** di compose, tapi belum ada listener TLS. HTTPS adalah langkah lanjutan.
 - **Seed mencetak sandi demo ke layar.** Ini sengaja tidak diubah di kode aplikasi (bukan bagian deploy). Panduan minta dijalankan sekali dan outputnya tidak disimpan. Tim Backend perlu tahu.
 
 ---
 
-## Yang belum dikerjakan (bagian orang lain atau langkah manusia)
+## Status pekerjaan (per 2026-12-14)
 
-- Membuat dan mengatur NSG (snet-dmz ke 5432 vm-data, SSH dari IP kelompok).
-- Memasang WAF (ModSecurity + OWASP CRS) di slot proxy.
-- Menjalankan skrip di kedua VM, mengisi `.env.prod`, dan menjalankan migrate + seed.
-- Mengatur paket GHCR jadi public, atau login dengan token.
-- Mengaktifkan HTTPS dan mengubah `COOKIE_SECURE` jadi `true`.
-- Tes nyala ulang otomatis setelah VM mati dan hidup lagi (belum diuji di Azure).
+Sudah selesai:
+- NSG kedua subnet, skrip di kedua VM, `.env.prod`, migrate + seed.
+- Image dari GHCR dengan versi terkunci (`TAG=sha-…`).
+- WAF (ModSecurity + OWASP CRS), HTTPS (Let's Encrypt), header HSTS, dan `COOKIE_SECURE=true`.
+- Aplikasi kembali sehat setelah VM dimatikan dan dihidupkan ulang.
+- Hardening server: lihat `docs/HARDENING.md`.
+
+Belum dikerjakan:
+- Pembatasan lalu lintas keluar vm-data (menunggu agen log Azure dipasang).
+- Logging terpusat dan alert (Log Analytics).
+- Pengerasan container (read-only, batas memori).

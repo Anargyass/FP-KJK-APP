@@ -1,6 +1,6 @@
 # Penjelasan frontend Pemira
 
-**Ringkas:** F1 (branch `fe/login`) membuat login pemilih dan kerangka bilik. F2 (branch `fe/surat-suara`) menambah surat suara (coblos, lipat, masukkan kotak), tanda terima, dan layar "sudah memilih". F3 (branch `fe/admin`) menambah kode MFA, meja panitia, dan hasil. Endpoint F3 diuji dengan **mock** (tiruan) di `frontend/mock/server.mjs`, belum dengan backend asli.
+**Ringkas:** F1 (branch `fe/login`) membuat login pemilih dan kerangka bilik. F2 (branch `fe/surat-suara`) menambah surat suara (coblos, lipat, masukkan kotak), tanda terima, dan layar "sudah memilih". F3 (branch `fe/admin`) menambah kode MFA, meja panitia, dan hasil. Endpoint F3 awalnya diuji dengan **mock** (tiruan) di `frontend/mock/server.mjs`. Sekarang semua halaman tersambung ke backend Rust asli (Docker Compose lokal dan Azure); mock hanya dipakai saat `pnpm dev`.
 
 ## 1. Fungsi tiap file (`frontend/`)
 | File | Fungsi |
@@ -28,13 +28,13 @@
 | `mock/server.mjs` | API tiruan. Tidak ikut image. |
 
 ## 2. Alur data: klik "Masuk ke bilik"
-`login/page.tsx` → `api("/auth/login", {username, password})` → Nginx (`/api/`) → backend (sekarang mock) → jawaban + cookie `pemira_sesi` → `tujuanSesi` → `/surat-suara` → `useSesi` memanggil `/auth/me` dan `/pemilihan` → header menampilkan nama.
+`login/page.tsx` → `api("/auth/login", {username, password})` → Nginx (`/api/`) → backend Rust (saat `pnpm dev`: mock) → jawaban + cookie `pemira_sesi` → `tujuanSesi` → `/surat-suara` → `useSesi` memanggil `/auth/me` dan `/pemilihan` → header menampilkan nama.
 
 ### Alur data: klik "Masukkan ke kotak suara"
-`surat-suara/page.tsx` (`kirim`) → `api("/suara", {kandidat_id})` → Nginx → backend (sekarang mock: cek sesi, status, belum memilih) → `{kode_tanda_terima}` → disimpan sementara di `sessionStorage` → `/tanda-terima` membacanya sekali lalu menghapusnya.
+`surat-suara/page.tsx` (`kirim`) → `api("/suara", {kandidat_id})` → Nginx → backend Rust (cek sesi, status, belum memilih; saat `pnpm dev`: mock) → `{kode_tanda_terima}` → disimpan sementara di `sessionStorage` → `/tanda-terima` membacanya sekali lalu menghapusnya.
 
 ### Alur data: panitia klik "Tutup voting"
-`panitia/page.tsx` membuka dialog konfirmasi → `ubahStatus("tutup")` → `api("/panitia/pemilihan/tutup", {})` → Nginx → backend (sekarang mock: cek peran, MFA, status) → halaman memuat ulang status → cap menjadi "ditutup", kedua tombol mati dengan alasan.
+`panitia/page.tsx` membuka dialog konfirmasi → `ubahStatus("tutup")` → `api("/panitia/pemilihan/tutup", {})` → Nginx → backend Rust (cek peran, MFA, status; saat `pnpm dev`: mock) → halaman memuat ulang status → cap menjadi "ditutup", kedua tombol mati dengan alasan.
 
 ## 3. Pertanyaan yang mungkin ditanya juri
 - **Kenapa panitia perlu kode 6 angka?** Itu MFA (lapis masuk kedua): password yang bocor saja tidak cukup. Lima kali salah, sesi dihapus dan harus login ulang.

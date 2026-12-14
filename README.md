@@ -6,6 +6,7 @@ Pemilih login, memilih **sekali**, lalu mendapat kode tanda terima. Hasil hanya 
 - Backend: Rust (Axum + sqlx + PostgreSQL)
 - Frontend: Next.js + TypeScript
 - Jalan lokal: Docker Compose
+- Produksi (Azure): **https://pemira-k3.eastasia.cloudapp.azure.com** (dua VM, WAF + HTTPS). Langkahnya di [docs/DEPLOY-AZURE.md](docs/DEPLOY-AZURE.md).
 - Dokumentasi: lihat [Dokumentasi](#dokumentasi)
 
 ## Prasyarat
@@ -41,14 +42,20 @@ Pemilih login, memilih **sekali**, lalu mendapat kode tanda terima. Hasil hanya 
 
 ```
 triple-s/
-├─ docker-compose.yml     ← layanan dan jaringan (dmz, data)
-├─ .env.example          ← contoh pengaturan (nilai palsu)
-├─ backend/              ← aplikasi Rust (tim aplikasi)
-├─ frontend/             ← aplikasi Next.js (tim aplikasi)
+├─ docker-compose.yml      ← layanan dan jaringan lokal (dmz, data)
+├─ docker-compose.prod.yml ← layanan produksi di vm-dmz (proxy WAF, frontend, backend, migrate)
+├─ .env.example           ← contoh pengaturan lokal (nilai palsu)
+├─ .env.prod.example      ← contoh pengaturan produksi (nilai palsu)
+├─ backend/               ← aplikasi Rust (tim aplikasi)
+├─ frontend/              ← aplikasi Next.js (tim aplikasi)
 └─ deploy/
-   ├─ nginx/default.conf ← proxy: rute / dan /api/, security headers, slot WAF
-   ├─ db/                ← skrip init: 00-roles.sh (role migrasi dan aplikasi)
-   └─ hardening/         ← skrip hardening SSH & aturan auditd untuk vm-dmz dan vm-data
+   ├─ nginx/default.conf  ← proxy lokal: rute / dan /api/, security headers
+   ├─ nginx/waf/          ← proxy produksi: ModSecurity + OWASP CRS, HTTPS, rate limit login
+   ├─ db/                 ← skrip init lokal: 00-roles.sh (role migrasi dan aplikasi)
+   ├─ vm-data/            ← skrip pasang PostgreSQL di vm-data
+   ├─ vm-dmz/             ← skrip pasang Docker di vm-dmz
+   ├─ azure/              ← panduan pembuatan infrastruktur Azure
+   └─ hardening/          ← skrip hardening SSH & aturan auditd untuk vm-dmz dan vm-data
 ```
 
 ## Jaringan
@@ -66,11 +73,11 @@ Proxy tidak punya jalur ke database. Backend jadi satu-satunya jembatan ke db.
 |---|---|---|
 | Aplikasi: backend, frontend, schema DB, seed akun demo | Tim aplikasi (agent) | Dikerjakan di repo ini |
 | Docker Compose, `.env.example`, README, kartu belajar | Tim aplikasi (agent) | Lokal |
-| Azure: VNet, NSG, VM | Anggota kelompok | Di luar repo ini |
-| WAF: Nginx + ModSecurity + OWASP CRS | Anggota kelompok | Slot ada di `deploy/nginx/default.conf` |
-| VM database, zona data, grant final | Anggota kelompok | Usulan grant dari aplikasi |
-| Hardening host dan auditd | Anggota kelompok | Skrip di `deploy/hardening/`, panduan di `docs/HARDENING.md` |
-| Log Analytics dan alert | Anggota kelompok | Aplikasi menulis log JSON ke stdout |
+| Azure: VNet, NSG, VM | Anggota kelompok | Selesai. Panduan di `deploy/azure/PANDUAN-AZURE.md` |
+| WAF: Nginx + ModSecurity + OWASP CRS, HTTPS | Anggota kelompok | Aktif, termasuk HSTS. Konfigurasi di `deploy/nginx/waf/` |
+| VM database, zona data, grant final | Anggota kelompok | Selesai. Skrip di `deploy/vm-data/` |
+| Hardening host dan auditd | Anggota kelompok | Selesai. Skrip di `deploy/hardening/`, panduan di `docs/HARDENING.md` |
+| Log Analytics dan alert | Anggota kelompok | Belum. Aplikasi menulis log JSON ke stdout |
 
 ## Akun demo
 
@@ -99,7 +106,10 @@ Seed membuat 12 akun dan 2 pasangan kandidat. **Password tidak disimpan di repo*
 | [docs/KONTRAK-API.md](docs/KONTRAK-API.md) | Daftar endpoint, format request/response, kode error, log |
 | [docs/PENJELASAN-BE.md](docs/PENJELASAN-BE.md) | Penjelasan kode backend |
 | [docs/PENJELASAN-FE.md](docs/PENJELASAN-FE.md) | Penjelasan kode frontend |
-| [docs/HARDENING.md](docs/HARDENING.md) | Hardening SSH, aturan auditd, bukti uji, dan integrasi Log Analytics |
+| [docs/DEPLOY-AZURE.md](docs/DEPLOY-AZURE.md) | Langkah deploy ke Azure, update versi, rollback, troubleshooting |
+| [docs/PENJELASAN-DEPLOY.md](docs/PENJELASAN-DEPLOY.md) | Penjelasan deploy untuk demo, kartu tanya-jawab, status pekerjaan |
+| [deploy/azure/PANDUAN-AZURE.md](deploy/azure/PANDUAN-AZURE.md) | Panduan membuat VNet, NSG, dan VM di Azure |
+| [docs/HARDENING.md](docs/HARDENING.md) | Hardening SSH, auditd, firewall, fail2ban, backup, TLS database, bukti uji |
 | [tools/totp.mjs](tools/totp.mjs) | Pembuat kode MFA untuk demo |
 
 ## Catatan teknis

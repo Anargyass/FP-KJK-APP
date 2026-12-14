@@ -10,10 +10,10 @@
   3. **GHCR**: pastikan paket bisa diambil (public, atau login pakai token).
   4. **vm-dmz**: pasang Docker, salin file, isi `.env.prod`, lalu `pull` dan `up -d`.
   5. **Sekali saja**: `migrate` dan `seed`.
-  6. **Cek**: `http://40.83.91.116/health` dan halaman login.
+  6. **Cek**: `https://pemira-k3.eastasia.cloudapp.azure.com/health` dan halaman login.
 - **Bagian yang harus diingat:**
-  - Database **tidak** ada di vm-dmz. Ia di vm-data, dan hanya vm-dmz (10.10.1.4) yang boleh masuk.
-  - HTTPS **belum** aktif, jadi `COOKIE_SECURE=false`.
+  - Database **tidak** ada di vm-dmz. Ia di vm-data, dan hanya vm-dmz (10.10.1.4) yang boleh masuk, wajib lewat TLS (`hostssl`).
+  - HTTPS **sudah** aktif (WAF + Let's Encrypt), jadi `COOKIE_SECURE=true`.
   - Kedua VM mati pukul 01.00 WIB. Semua layanan sudah diatur menyala sendiri saat boot.
 
 ```mermaid
@@ -21,7 +21,7 @@ flowchart LR
   G[Push ke main] --> A[GitHub Actions] --> R[(GHCR)]
   R -->|docker compose pull| D
   subgraph dmz["vm-dmz 40.83.91.116 / 10.10.1.4"]
-    P[proxy :80] --> F[frontend]
+    P[proxy WAF :80/:443] --> F[frontend]
     P --> B[backend]
   end
   subgraph data["vm-data 10.10.2.4 (tanpa IP publik)"]
@@ -109,16 +109,16 @@ docker run --rm hello-world
 ### 4.2 Siapkan folder dan salin file
 
 ```
-sudo mkdir -p /opt/pemira/deploy/nginx
+sudo mkdir -p /opt/pemira/deploy/nginx/waf
 sudo chown -R <user>:<user> /opt/pemira
 ```
-Dari laptop, salin tiga file:
+Dari laptop, salin compose, konfigurasi WAF, dan contoh `.env.prod`:
 ```
 scp docker-compose.prod.yml <user>@40.83.91.116:/opt/pemira/
-scp deploy/nginx/default.conf <user>@40.83.91.116:/opt/pemira/deploy/nginx/
+scp deploy/nginx/waf/default.conf deploy/nginx/waf/logging.conf deploy/nginx/waf/rate-limit.conf <user>@40.83.91.116:/opt/pemira/deploy/nginx/waf/
 scp .env.prod.example <user>@40.83.91.116:/opt/pemira/.env.prod
 ```
-Yang disalin hanya tiga file itu. `deploy/db`, `backend/`, dan `frontend/` **tidak** perlu ada di vm-dmz.
+`deploy/db`, `backend/`, dan `frontend/` **tidak** perlu ada di vm-dmz. Sertifikat HTTPS (Let's Encrypt) ada di `/etc/letsencrypt` vm-dmz dan dipasang ke container `proxy` secara read-only; sertifikat tidak pernah masuk repo.
 
 ### 4.3 Isi `.env.prod`
 
@@ -129,10 +129,10 @@ Buka `/opt/pemira/.env.prod` di vm-dmz, lalu ganti:
 | `DB_APP_PASSWORD` | Sandi `pemira_app` dari langkah 1 |
 | `DB_MIGRATE_PASSWORD` | Sandi `pemira_migrate` dari langkah 1 |
 | `TOTP_ENC_KEY` | Hasil `openssl rand -base64 32` (buat baru, jangan pakai contoh) |
-| `COOKIE_SECURE` | Biarkan `false` selama belum HTTPS |
-| `TAG` | `latest`, atau `sha-xxxxxxx` untuk versi terkunci |
+| `COOKIE_SECURE` | `true` (HTTPS sudah aktif) |
+| `TAG` | `sha-xxxxxxx` untuk versi terkunci (dipakai di produksi), atau `latest` |
 
-Setelah diisi, cek bahwa file ini **tidak** masuk git. File ini hanya di VM.
+Setelah diisi, cek bahwa file ini **tidak** masuk git. File ini hanya di VM, dengan izin `600` (`chmod 600 .env.prod`).
 
 ### 4.4 Pull dan nyalakan
 
@@ -164,11 +164,11 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod --profile migrasi
 
 Dari laptop (atau browser):
 ```
-http://40.83.91.116/health
+https://pemira-k3.eastasia.cloudapp.azure.com/health
 ```
-Harus menampilkan `{"db":"ok","status":"ok"}`.
+Harus menampilkan `{"db":"ok","status":"ok"}`. Karena koneksi backend ke vm-data wajib TLS (`hostssl`), hasil `"db":"ok"` juga membuktikan koneksi database terenkripsi berjalan.
 
-Lalu buka `http://40.83.91.116/` di browser dan pastikan halaman login tampil.
+Lalu buka `https://pemira-k3.eastasia.cloudapp.azure.com/` di browser dan pastikan halaman login tampil. Akses lewat `http://` harus dialihkan ke `https://` (kode 308).
 
 Cek koneksi vm-dmz ke vm-data (dari vm-dmz):
 ```
@@ -180,14 +180,18 @@ Kalau "terbuka" tapi aplikasi tetap gagal, masalahnya di sandi, role, atau pg_hb
 
 ## Cara update versi
 
-1. Push perubahan ke `main`, lalu tunggu workflow `ghcr` hijau.
-2. Di vm-dmz:
+1. Push perubahan ke `main`, lalu tunggu workflow `ghcr` hijau. Catat 7 karakter awal commit merge-nya.
+2. Kabari pemegang VM sebelum me-restart container.
+3. Di vm-dmz, cadangkan `.env.prod` lalu ganti `TAG` ke versi baru:
    ```
    cd /opt/pemira
+   cp -p .env.prod .env.prod.bak-tag
+   sed -i 's/^TAG=.*/TAG=sha-xxxxxxx/' .env.prod
    docker compose -f docker-compose.prod.yml --env-file .env.prod pull
    docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
    ```
-3. Kalau ada migrasi baru, jalankan `migrate` (langkah 5) **sebelum** `up -d`.
+4. Kalau ada migrasi baru, jalankan `migrate` (langkah 5, tanpa `seed`).
+5. Cek `/health`. Setelah stabil, hapus `.env.prod.bak-tag`.
 
 ---
 
@@ -195,36 +199,31 @@ Kalau "terbuka" tapi aplikasi tetap gagal, masalahnya di sandi, role, atau pg_hb
 
 Rollback memakai `TAG` di `.env.prod`:
 
-1. Ganti `TAG=latest` menjadi tag versi sebelumnya, misalnya `TAG=sha-1a2b3c4`.
+1. Ganti `TAG` menjadi tag versi sebelumnya, misalnya `TAG=sha-1a2b3c4` (atau pulihkan `.env.prod.bak-tag`).
 2. Jalankan `pull` lalu `up -d` seperti di atas.
-3. Kembalikan `TAG=latest` setelah masalah selesai.
+3. Naikkan lagi ke versi baru setelah masalahnya diperbaiki.
 
 **Perhatian:** rollback hanya mengembalikan kode. Kalau versi baru sudah menjalankan migrasi yang tidak kompatibel, versi lama bisa gagal. Cek catatan rilis sebelum rollback.
 
 ---
 
-## Cara anggota WAF memasang ModSecurity
+## WAF dan HTTPS (sudah aktif)
 
-Slot WAF ada di `docker-compose.prod.yml` (service `proxy`) dan `deploy/nginx/default.conf`.
+Keduanya dipegang anggota WAF dan sudah berjalan di produksi.
 
-1. Anggota WAF membuat image Nginx dengan ModSecurity dan OWASP CRS.
-2. Ganti baris `image:` di service `proxy` dengan image tersebut.
-3. Aturan WAF disimpan di `deploy/nginx/waf/`, lalu diaktifkan dari blok yang sudah diberi komentar di `default.conf`.
-4. Jalankan `up -d` ulang.
+| Bagian | Isi |
+|---|---|
+| Image `proxy` | `owasp/modsecurity-crs` (Nginx + ModSecurity + OWASP CRS), dikunci dengan digest `@sha256:…` |
+| Konfigurasi | `deploy/nginx/waf/`: `default.conf` (server, TLS, header), `logging.conf`, `rate-limit.conf` |
+| Port | `80` hanya mengalihkan ke HTTPS (308) dan melayani `/health`; `443` melayani aplikasi |
+| Sertifikat | Let's Encrypt di `/etc/letsencrypt` vm-dmz, dipasang read-only ke container |
+| TLS | 1.2 dan 1.3; browser modern otomatis memakai pertukaran kunci tahan kuantum `X25519MLKEM768` |
+| Rate limit | 10 permintaan/menit per IP untuk `/api/auth/login` dan `/api/auth/mfa`, kelebihan dijawab 429 |
+| Cookie | `COOKIE_SECURE=true` |
 
-Agent tidak memasang WAF. Pemasangannya dilakukan anggota yang memegang WAF.
+Header HSTS juga aktif (`Strict-Transport-Security: max-age=31536000`, PR #7): browser yang pernah membuka situs ini akan selalu memakai HTTPS selama 1 tahun, walau pengguna mengetik `http://`. Sengaja tanpa `includeSubDomains` dan `preload`, karena domain `cloudapp.azure.com` milik Azure, bukan milik kita.
 
----
-
-## Langkah lanjutan: HTTPS
-
-HTTPS belum aktif. Saat sudah ada sertifikat (mis. lewat WAF atau domain):
-
-1. Pasang sertifikat dan tambahkan listener `443 ssl` di `default.conf`.
-2. Ubah `COOKIE_SECURE=true` di `.env.prod`.
-3. Jalankan `up -d` ulang.
-
-Jangan ubah `COOKIE_SECURE=true` sebelum HTTPS aktif. Login akan gagal.
+Mengubah konfigurasi WAF: edit file di `deploy/nginx/waf/` lewat PR, salin ke `/opt/pemira/deploy/nginx/waf/`, lalu `up -d` ulang atau muat ulang `proxy`.
 
 ---
 
@@ -245,7 +244,9 @@ Jangan ubah `COOKIE_SECURE=true` sebelum HTTPS aktif. Login akan gagal.
 | `GAGAL: DB_APP_PASSWORD ...` saat `up` | Variabel kosong di `.env.prod` | Isi variabel |
 | `password authentication failed` | Sandi di `.env.prod` tidak sama dengan vm-data | Jalankan ulang `setup-postgres.sh` dengan sandi yang benar |
 | `no pg_hba.conf entry` | IP pengirim bukan 10.10.1.4 | Cek IP vm-dmz (`ip -4 addr`) |
-| Login selalu gagal lewat http | `COOKIE_SECURE=true` | Ubah ke `false` |
+| `no pg_hba.conf entry ... SSL off` | Koneksi ke DB tidak memakai TLS, padahal vm-data hanya menerima `hostssl` | Pastikan koneksi memakai TLS; lihat `docs/HARDENING.md` |
+| Login selalu gagal | Dibuka lewat `http://` atau IP, padahal cookie `Secure` | Buka lewat `https://pemira-k3.eastasia.cloudapp.azure.com` |
+| Login dijawab 429 | Terlalu banyak percobaan (batas Nginx per IP atau batas aplikasi per username) | Tunggu sekitar 1 menit |
 | Port 5432 tidak terbuka dari vm-dmz | NSG Azure belum mengizinkan snet-dmz | Minta teman kelompok yang pegang NSG |
 | Halaman 502 Bad Gateway | frontend atau backend belum jalan | `docker compose ... ps` lalu `logs` |
 
