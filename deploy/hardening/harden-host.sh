@@ -8,7 +8,8 @@
 #      - KbdInteractiveAuthentication no
 #      - PubkeyAuthentication yes
 #      - MaxAuthTries 3
-#   2. Pasang auditd + audispd-plugins dan aktifkan saat boot
+#   2. Pasang auditd + audispd-plugins, aktifkan saat boot, dan aktifkan audisp-syslog
+#      (/etc/audit/plugins.d/syslog.conf -> active = yes) agar log masuk Syslog
 #   3. Pasang aturan auditd permanen di /etc/audit/rules.d/99-pemira-audit.rules:
 #      - key cron_mod      : pantau perubahan /etc/crontab, /etc/cron.*, /var/spool/cron/crontabs
 #      - key tool_download : pantau eksekusi /usr/bin/curl dan /usr/bin/wget di host
@@ -26,6 +27,7 @@ set -euo pipefail
 
 SSH_CONF="/etc/ssh/sshd_config.d/00-pemira-hardening.conf"
 AUDIT_RULES="/etc/audit/rules.d/99-pemira-audit.rules"
+AUDISP_SYSLOG="/etc/audit/plugins.d/syslog.conf"
 
 die()  { echo "GAGAL: $*" >&2; exit 1; }
 info() { echo "==> $*"; }
@@ -44,7 +46,7 @@ AUTH_KEYS="${TARGET_HOME}/.ssh/authorized_keys"
 [[ -n "$TARGET_HOME" && -s "$AUTH_KEYS" ]] \
   || die "file $AUTH_KEYS tidak ditemukan atau kosong; daftarkan kunci SSH dulu sebelum hardening"
 
-info "1/3 Hardening konfigurasi SSH (${SSH_CONF})"
+info "1/4 Hardening konfigurasi SSH (${SSH_CONF})"
 cat > "$SSH_CONF" <<'EOF'
 PermitRootLogin no
 PasswordAuthentication no
@@ -58,13 +60,13 @@ sshd -t || die "konfigurasi sshd tidak valid; periksa $SSH_CONF"
 systemctl reload ssh || systemctl restart ssh
 info "SSH berhasil dimuat ulang"
 
-info "2/3 Pasang dan aktifkan auditd + audispd-plugins"
+info "2/4 Pasang dan aktifkan auditd + audispd-plugins"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 apt-get install -y auditd audispd-plugins
 systemctl enable --now auditd
 
-info "3/3 Pasang aturan auditd permanen (${AUDIT_RULES})"
+info "3/4 Pasang aturan auditd permanen (${AUDIT_RULES})"
 cat > "$AUDIT_RULES" <<'EOF'
 # Kartu: New cron job - pantau perubahan cron di sistem & user
 -w /etc/crontab -p wa -k cron_mod
@@ -83,6 +85,13 @@ chmod 0640 "$AUDIT_RULES"
 
 augenrules --load
 
+info "4/4 Aktifkan audisp-syslog agar log auditd diteruskan ke Syslog (${AUDISP_SYSLOG})"
+[[ -f "$AUDISP_SYSLOG" ]] || die "berkas $AUDISP_SYSLOG tidak ditemukan (pastikan audispd-plugins terpasang)"
+sed -i 's/^active[[:space:]]*=.*/active = yes/' "$AUDISP_SYSLOG"
+# Ubuntu 24.04 memasang RefuseManualStop=yes pada auditd.service; gunakan service restart.
+service auditd restart
+sleep 2
+
 info "Ringkasan hasil verifikasi ($(hostname))"
 echo "--- SSH efektif ---"
 sshd -T | grep -E 'permitrootlogin|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication|maxauthtries'
@@ -91,6 +100,8 @@ echo "auditd     : $(systemctl is-active auditd)"
 if systemctl list-unit-files postgresql.service >/dev/null 2>&1 && systemctl is-enabled postgresql >/dev/null 2>&1; then
   echo "postgresql : $(systemctl is-active postgresql)"
 fi
+echo "--- audisp-syslog ---"
+grep -E '^(active|path|args)' "$AUDISP_SYSLOG"
 echo "--- Aturan auditd aktif ---"
 auditctl -l
 echo

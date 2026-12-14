@@ -130,13 +130,13 @@ Panduan langkahnya ada di [DEPLOY-AZURE.md](DEPLOY-AZURE.md), hardening VM di [H
 | Panitia | Export daftar hadir maksimal 1x per menit (429); aksi panitia wajib `Content-Type: JSON` (415) | backend |
 | Database | Role terpisah, hak minimum, `ballots` INSERT-only, wajib TLS (`hostssl`), `CONNECTION LIMIT 20` untuk `pemira_app`, backup `pg_dump` | migrasi + `vm-data` |
 | Log | Log JSON ke stdout: `login_sukses`, `login_gagal`, `mfa_gagal`, `akses_ditolak`, `suara_masuk` (tanpa pilihan kandidat), `aksi_panitia` | backend |
-| Host & SSH | Login `root` dan password dimatikan, `MaxAuthTries 3`, hanya SSH key, `ufw` inbound ketat + `fail2ban` (`sshd`), paket OS ter-update | `vm-dmz` & `vm-data` (`deploy/hardening/`) |
-| Deteksi host | `auditd` memantau `/etc/cron*` + `/var/spool/cron/crontabs` (`cron_mod`) dan `curl`/`wget` (`tool_download`) | `vm-dmz` & `vm-data` (`docs/HARDENING.md`) |
+| Host & SSH | Login `root` dan password dimatikan, `MaxAuthTries 3`, hanya SSH key, `ufw` inbound & outbound ketat + `fail2ban` (`sshd`), paket OS ter-update | `vm-dmz` & `vm-data` (`deploy/hardening/`) |
+| Deteksi host | `auditd` + `audisp-syslog` ke `/var/log/syslog`, memantau `/etc/cron*` + `/var/spool/cron/crontabs` (`cron_mod`) dan `curl`/`wget` (`tool_download`) | `vm-dmz` & `vm-data` (`docs/HARDENING.md`) |
 
 ### Belum ada / sedang dikerjakan
 
 - Log Analytics, Azure Monitor Agent, dan alert (anggota logging).
-- Pembatasan koneksi keluar final `vm-data` (`ufw` & `NSG outbound`), dipasang setelah Azure Monitor Agent aktif.
+- Aturan `NSG outbound` di Azure Portal untuk `nsg-data` (`Allow AzureMonitor 443`, `Allow AzureActiveDirectory 443`, `Deny Internet *`).
 - Hardening container Docker (`read_only`, `cap_drop`, `no-new-privileges`, batas memori). Lihat bagian keterbatasan di [HARDENING.md](HARDENING.md).
 
 ### Keterbatasan yang diketahui
