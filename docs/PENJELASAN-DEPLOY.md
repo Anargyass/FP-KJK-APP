@@ -86,12 +86,11 @@ Migrasi mengubah struktur database. Harus dijalankan sadar, sekali, dan urutanny
 Sudah selesai:
 - NSG kedua subnet, skrip di kedua VM, `.env.prod`, migrate + seed.
 - Image dari GHCR dengan versi terkunci (`TAG=sha-…`).
-- WAF (ModSecurity + OWASP CRS) dan HTTPS (Let's Encrypt), `COOKIE_SECURE=true`.
+- WAF (ModSecurity + OWASP CRS), HTTPS (Let's Encrypt), header HSTS, dan `COOKIE_SECURE=true`.
 - Aplikasi kembali sehat setelah VM dimatikan dan dihidupkan ulang.
 - Hardening server: lihat `docs/HARDENING.md`.
 
 Belum dikerjakan:
-- Header HSTS (menunggu PR `fix/waf-hsts`).
 - Pembatasan lalu lintas keluar vm-data (menunggu agen log Azure dipasang).
 - Logging terpusat dan alert (Log Analytics).
 - Pengerasan container (read-only, batas memori).

@@ -221,7 +221,7 @@ Keduanya dipegang anggota WAF dan sudah berjalan di produksi.
 | Rate limit | 10 permintaan/menit per IP untuk `/api/auth/login` dan `/api/auth/mfa`, kelebihan dijawab 429 |
 | Cookie | `COOKIE_SECURE=true` |
 
-Belum masuk: header HSTS (menunggu PR `fix/waf-hsts`). Setelah PR itu di-merge, salin `deploy/nginx/waf/default.conf` yang baru ke vm-dmz dan muat ulang `proxy`, dengan izin pemegang VM.
+Header HSTS juga aktif (`Strict-Transport-Security: max-age=31536000`, PR #7): browser yang pernah membuka situs ini akan selalu memakai HTTPS selama 1 tahun, walau pengguna mengetik `http://`. Sengaja tanpa `includeSubDomains` dan `preload`, karena domain `cloudapp.azure.com` milik Azure, bukan milik kita.
 
 Mengubah konfigurasi WAF: edit file di `deploy/nginx/waf/` lewat PR, salin ke `/opt/pemira/deploy/nginx/waf/`, lalu `up -d` ulang atau muat ulang `proxy`.
 

@@ -120,7 +120,7 @@ Panduan langkahnya ada di [DEPLOY-AZURE.md](DEPLOY-AZURE.md), hardening VM di [H
 | Lapisan | Yang sudah ada | Di mana |
 |---|---|---|
 | Jaringan | Lokal: zona `dmz` dan `data`, db tanpa akses keluar, hanya proxy yang membuka port. Azure: dua VM, NSG default deny, vm-data tanpa IP publik | `docker-compose.yml`, NSG Azure |
-| Proxy / WAF | ModSecurity + OWASP CRS; HTTPS (TLS 1.2/1.3, post-quantum hybrid); batas 10 request/menit per IP untuk `/api/auth/login` dan `/api/auth/mfa` (429); security header (`nosniff`, `X-Frame-Options: DENY`, Referrer-Policy), versi Nginx disembunyikan, batas body 1 MB (8 KB untuk `/api/`) | `deploy/nginx/waf/` |
+| Proxy / WAF | ModSecurity + OWASP CRS; HTTPS (TLS 1.2/1.3, post-quantum hybrid); batas 10 request/menit per IP untuk `/api/auth/login` dan `/api/auth/mfa` (429); security header (HSTS 1 tahun, `nosniff`, `X-Frame-Options: DENY`, Referrer-Policy), versi Nginx disembunyikan, batas body 1 MB (8 KB untuk `/api/`) | `deploy/nginx/waf/` |
 | Halaman web | Content-Security-Policy | `frontend/next.config.ts` |
 | Login | Password Argon2, pesan gagal sama untuk username salah atau password salah; maksimal 5 percobaan per menit per username (429) | backend |
 | MFA | TOTP wajib untuk panitia dan pengawas; 5 kali salah = sesi dihapus; satu kode hanya sekali pakai | backend |
@@ -137,7 +137,6 @@ Panduan langkahnya ada di [DEPLOY-AZURE.md](DEPLOY-AZURE.md), hardening VM di [H
 
 - Log Analytics, Azure Monitor Agent, dan alert (anggota logging).
 - Pembatasan koneksi keluar final `vm-data` (`ufw` & `NSG outbound`), dipasang setelah Azure Monitor Agent aktif.
-- Header HSTS di proxy (menunggu PR branch `fix/waf-hsts`).
 - Hardening container Docker (`read_only`, `cap_drop`, `no-new-privileges`, batas memori). Lihat bagian keterbatasan di [HARDENING.md](HARDENING.md).
 
 ### Keterbatasan yang diketahui

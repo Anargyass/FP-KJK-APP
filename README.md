@@ -74,7 +74,7 @@ Proxy tidak punya jalur ke database. Backend jadi satu-satunya jembatan ke db.
 | Aplikasi: backend, frontend, schema DB, seed akun demo | Tim aplikasi (agent) | Dikerjakan di repo ini |
 | Docker Compose, `.env.example`, README, kartu belajar | Tim aplikasi (agent) | Lokal |
 | Azure: VNet, NSG, VM | Anggota kelompok | Selesai. Panduan di `deploy/azure/PANDUAN-AZURE.md` |
-| WAF: Nginx + ModSecurity + OWASP CRS, HTTPS | Anggota kelompok | Aktif. Konfigurasi di `deploy/nginx/waf/`; HSTS menunggu PR |
+| WAF: Nginx + ModSecurity + OWASP CRS, HTTPS | Anggota kelompok | Aktif, termasuk HSTS. Konfigurasi di `deploy/nginx/waf/` |
 | VM database, zona data, grant final | Anggota kelompok | Selesai. Skrip di `deploy/vm-data/` |
 | Hardening host dan auditd | Anggota kelompok | Selesai. Skrip di `deploy/hardening/`, panduan di `docs/HARDENING.md` |
 | Log Analytics dan alert | Anggota kelompok | Belum. Aplikasi menulis log JSON ke stdout |
