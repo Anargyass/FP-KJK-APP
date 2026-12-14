@@ -90,7 +90,8 @@
 ```
 - Set-Cookie `pemira_sesi=<acak>; HttpOnly; SameSite=Strict; Path=/; Max-Age=<900|300>` (+`Secure` bila `COOKIE_SECURE=true`).
 - Validasi: `username` 1–32 karakter, `password` 1–128.
-- **Dibuang atas keputusan tim:** lockout akun (terkunci 15 menit) dan batas per-IP di aplikasi tidak dibuat; 429 di bawah tidak berlaku. Batas per-IP direncanakan di Nginx/WAF.
+- **Batas percobaan (versi repo):** maksimal **5 percobaan login per menit per username** (dihitung di aplikasi, username di-trim dan huruf kecil) → 429 `TERLALU_SERING` + header `Retry-After`. Batasnya per username, bukan per IP, supaya pemilih yang berbagi IP kampus (NAT) tidak ikut terblokir. Batas per IP (10 r/menit) ada di Nginx/WAF.
+- **Dibuang atas keputusan tim:** lockout akun (terkunci 15 menit) tidak dibuat; isi 429 pada baris "rancangan awal" di bawah tidak berlaku.
 - Error (rancangan awal): 400 `VALIDASI`, 401 `LOGIN_GAGAL` (username tak ada atau password salah, pesan sama), 429 `TERLALU_SERING` (akun terkunci 15 menit setelah 5 gagal, **atau** lebih dari 10 percobaan/menit dari IP yang sama).
 - Log: `login_gagal` / `login_sukses` (pemilih). Untuk admin, `login_sukses` baru dicatat setelah MFA.
 - Password diperiksa dengan argon2 **walau username tidak ada** (hash palsu), supaya waktu respons tidak membocorkan akun mana yang ada.
@@ -233,7 +234,7 @@ Usulan NSG:
 | `/api/auth/mfa` | backend | POST | idem, 10 r/menit per IP |
 | `/api/kandidat` | backend | GET | **titik demo SQL injection** (`?cari=`), aturan CRS 942xxx |
 | `/api/suara`, `/api/tanda-terima/cek` | backend | POST | body JSON kecil |
-| `/api/panitia/*` | backend | GET, POST, PUT, DELETE | admin; opsional batasi IP kampus |
+| `/api/panitia/*` | backend | GET, POST | admin; opsional batasi IP kampus (PUT/DELETE kandidat dibuang) |
 | `/api/panitia/export` | backend | GET | **titik demo Data grab**: alert bila >3 kali/10 menit atau ukuran respons besar |
 | `/api/*` lainnya | backend | GET, POST | |
 | `/health` | backend | GET | boleh dibatasi ke IP internal/probe |
@@ -331,6 +332,8 @@ GRANT UPDATE (sudah_memilih, gagal_login, terkunci_sampai) ON users TO pemira_ap
 GRANT SELECT, INSERT, DELETE ON sessions TO pemira_app;
 
 -- candidates: CRUD panitia (aplikasi membatasi ke status draft)
+-- Versi repo: dicabut oleh 0005_perketat_candidates.sql, pemira_app hanya SELECT
+-- (CRUD kandidat dibuang; kandidat diisi lewat seed).
 GRANT SELECT, INSERT, UPDATE, DELETE ON candidates TO pemira_app;
 GRANT USAGE ON SEQUENCE candidates_id_seq TO pemira_app;
 

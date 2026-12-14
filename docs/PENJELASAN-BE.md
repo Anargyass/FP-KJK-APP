@@ -2,7 +2,7 @@
 
 ## Ringkasan
 - **Sudah ada (`be/skema`, `be/auth`, `be/suara`, `be/admin`):** database 6 tabel, akun demo, enkripsi secret MFA, login, MFA panitia/pengawas, memilih, cek tanda terima, buka/tutup voting, partisipasi, hasil, dan export daftar hadir.
-- **Sengaja TIDAK dibuat (keputusan user, ruang lingkup dipangkas):** `POST`/`PUT`/`DELETE /api/panitia/kandidat` (pasangan calon cukup dari seed), kunci akun/lockout login (ditangani WAF dan alert), pendaftaran MFA lewat UI.
+- **Sengaja TIDAK dibuat (keputusan user, ruang lingkup dipangkas):** `POST`/`PUT`/`DELETE /api/panitia/kandidat` (pasangan calon cukup dari seed), kunci akun/lockout login 15 menit (sebagai gantinya: batas 5 percobaan login per menit per username di backend, ditambah batas per IP di WAF dan alert), pendaftaran MFA lewat UI.
 - **Tiga hal untuk demo:**
   - secret MFA tersimpan terenkripsi, bukan teks biasa;
   - tabel suara tidak punya kolom pemilih atau waktu;

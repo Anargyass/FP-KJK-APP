@@ -74,14 +74,15 @@ PostgreSQL 16. Skema ada di `backend/migrations/`.
 |---|---|---|
 | superuser | setup awal container | Membuat dua role di bawah (`deploy/db/00-roles.sh`) |
 | `pemira_migrate` | `migrate` dan `seed` | Membuat tabel dan mengisi data awal |
-| `pemira_app` | backend saat berjalan | Hanya yang perlu (lihat `0003_grant.sql`) |
+| `pemira_app` | backend saat berjalan | Hanya yang perlu (lihat `0003_grant.sql`, diperketat `0004` dan `0005`) |
 
 Hak `pemira_app` sengaja sempit:
-- `users`: SELECT, dan UPDATE **hanya** kolom `sudah_memilih` (+ dua kolom lockout lama yang tidak dipakai).
+- `users`: SELECT kolom yang dipakai saja, dan UPDATE **hanya** kolom `sudah_memilih` (migrasi `0004`).
 - `ballots`: **INSERT saja**. Aplikasi tidak bisa membaca, mengubah, atau menghapus suara satu per satu.
 - `pemilihan`: SELECT dan UPDATE kolom status/waktu.
 - `v_hasil`: SELECT. Hasil hanya dibaca lewat view ini.
-- `sessions`, `tanda_terima`, `candidates`: sesuai kebutuhan fitur.
+- `candidates`: **SELECT saja** (migrasi `0005`). Kandidat diisi lewat seed oleh `pemira_migrate`.
+- `sessions`, `tanda_terima`: sesuai kebutuhan fitur.
 
 ## Lapisan keamanan
 
@@ -90,7 +91,7 @@ Hak `pemira_app` sengaja sempit:
 | Jaringan | Zona `dmz` dan `data`, db tanpa akses keluar, hanya proxy yang membuka port | `docker-compose.yml` |
 | Proxy | Security header (`nosniff`, `X-Frame-Options: DENY`, Referrer-Policy), batas body 1 MB (8 KB untuk `/api/`) | `deploy/nginx/default.conf` |
 | Halaman web | Content-Security-Policy | `frontend/next.config.ts` |
-| Login | Password Argon2, pesan gagal sama untuk username salah atau password salah | backend |
+| Login | Password Argon2, pesan gagal sama untuk username salah atau password salah; maksimal 5 percobaan per menit per username (429) | backend |
 | MFA | TOTP wajib untuk panitia dan pengawas; 5 kali salah = sesi dihapus; satu kode hanya sekali pakai | backend |
 | Sesi | Cookie `HttpOnly`, `SameSite=Strict`; pemilih 15 menit, admin 30 menit setelah MFA | backend |
 | Hak akses | Cek role di setiap endpoint; hasil hanya tampil setelah ditutup | backend |

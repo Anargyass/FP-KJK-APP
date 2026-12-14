@@ -36,6 +36,8 @@ pub struct AppState {
     pub batas_mfa: Arc<batas::Batas>,
     /// Export: 1 kali per menit per panitia.
     pub batas_export: Arc<batas::Batas>,
+    /// Login: 5 kali per menit per username (bukan per IP, karena satu kampus bisa berbagi IP).
+    pub batas_login: Arc<batas::Batas>,
     /// Kode TOTP yang sudah dipakai.
     pub totp_terpakai: Arc<auth::mfa::Terpakai>,
 }
@@ -52,6 +54,7 @@ impl AppState {
                 Duration::from_secs(auth::sesi::UMUR_MENUNGGU_MFA as u64),
             )),
             batas_export: Arc::new(batas::Batas::new(1, Duration::from_secs(60))),
+            batas_login: Arc::new(batas::Batas::new(5, Duration::from_secs(60))),
             totp_terpakai: Arc::default(),
         }
     }

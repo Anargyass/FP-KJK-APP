@@ -79,6 +79,31 @@ async fn login_gagal_pesannya_seragam() {
 
 #[tokio::test]
 #[ignore = "butuh postgres, jalankan lewat uji.sh"]
+async fn login_dibatasi_per_username() {
+    let s = siapkan("draft").await;
+    let app = aplikasi(&s, false);
+    let salah = json!({"username": "2207001", "password": "salah"});
+    for _ in 0..5 {
+        let r = kirim(&app, "POST", LOGIN, None, Some(salah.clone())).await;
+        assert_eq!(r.status, 401);
+    }
+    // Percobaan ke-6 dalam semenit ditolak, walau sandinya benar. Spasi tambahan tidak mengakali batas.
+    let r = masuk(&app, &s, "2207001").await;
+    assert_eq!(
+        (r.status, r.body["kode"].as_str()),
+        (429, Some("TERLALU_SERING"))
+    );
+    let spasi = json!({"username": " 2207001 ", "password": "salah"});
+    assert_eq!(
+        kirim(&app, "POST", LOGIN, None, Some(spasi)).await.status,
+        429
+    );
+    // Username lain tidak ikut terkunci.
+    assert_eq!(masuk(&app, &s, "2207002").await.status, 200);
+}
+
+#[tokio::test]
+#[ignore = "butuh postgres, jalankan lewat uji.sh"]
 async fn request_buruk_ditolak_dengan_bentuk_seragam() {
     let s = siapkan("draft").await;
     let app = aplikasi(&s, false);
