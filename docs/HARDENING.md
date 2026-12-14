@@ -2,18 +2,19 @@
 
 ## Ringkasan (1 halaman)
 
-- **Apa:** pengamanan akses SSH dan pemasangan deteksi host (`auditd`) pada kedua VM Azure Ubuntu 24.04 (`vm-dmz` `10.10.1.4` dan `vm-data` `10.10.2.4`).
-- **Kenapa:** menutup celah login `root` dan brute-force password SSH, serta memastikan aktivitas pasca-kompromi untuk dua kartu serangan (**New cron job** dan **Tool download**) langsung tercatat di log host dan siap ditarik ke Azure Log Analytics.
+- **Apa:** pengamanan akses SSH, pemasangan deteksi host (`auditd`), backup & penguatan PostgreSQL (`pg_dump`, `hostssl`, `CONNECTION LIMIT`), pengamanan cookie sesi (`COOKIE_SECURE=true`), pembaruan paket OS, serta lapisan firewall cadangan (`ufw` inbound + `fail2ban`) pada kedua VM Azure Ubuntu 24.04 (`vm-dmz` `10.10.1.4` dan `vm-data` `10.10.2.4`).
+- **Kenapa:** menutup celah login `root` dan brute-force SSH, memastikan aktivitas dua kartu serangan (**New cron job** dan **Tool download**) tercatat di log host untuk Azure Log Analytics, memaksa enkripsi TLS pada koneksi database, mengamankan cookie sesi HTTPS, serta menyediakan cadangan database sebelum perubahan sistem.
 - **Urutan singkat:**
   1. Pastikan kunci SSH anggota tim sudah terdaftar di `~/.ssh/authorized_keys` pada kedua VM.
   2. Terapkan hardening SSH (`/etc/ssh/sshd_config.d/00-pemira-hardening.conf`), validasi dengan `sshd -t`, lalu muat ulang `ssh`.
   3. Pasang `auditd` + `audispd-plugins` dan aktifkan aturan permanen (`/etc/audit/rules.d/99-pemira-audit.rules`).
-  4. Uji login SSH (tolak `root` & password, terima SSH key), uji buat/hapus cron dummy, uji eksekusi `curl`/`wget`, dan pastikan endpoint `/health` aplikasi tetap `200 OK`.
-  5. **Tahap akhir (setelah Anggota E memasang Azure Monitor Agent & backup DB selesai):** pasang update keamanan OS dan aktifkan pembatasan koneksi keluar (`ufw` & `NSG outbound` dengan pengecualian `AzureMonitor`).
+  4. Buat backup database `pg_dump` di `vm-data`, pasang pembaruan paket Ubuntu di kedua VM, dan reboot `vm-data` agar seluruh pembaruan aktif.
+  5. Aktifkan `COOKIE_SECURE=true` di `vm-dmz` (hapus berkas cadangan `.env.prod.bak-tag`), wajibkan `hostssl` + `CONNECTION LIMIT 20` di PostgreSQL `vm-data`, serta aktifkan `ufw` (inbound ketat) dan `fail2ban` (`sshd`) di kedua VM.
+  6. **Tahap akhir (setelah Anggota E memasang Azure Monitor Agent):** aktifkan pembatasan koneksi keluar (`ufw` outbound & `NSG outbound` dengan pengecualian `AzureMonitor`).
 - **Bagian yang harus diingat:**
-  - Skrip `deploy/hardening/harden-host.sh` **tidak menyentuh** PostgreSQL, Docker, `.env.prod`, maupun aturan firewall.
+  - Skrip `deploy/hardening/harden-host.sh` fokus pada hardening SSH + `auditd` dan **tidak menyentuh** PostgreSQL, Docker, `.env.prod`, maupun aturan firewall.
   - File log `auditd` ada di `/var/log/audit/audit.log` di kedua VM dengan key konsisten: `cron_mod` dan `tool_download`.
-  - Pembatasan internet keluar (`NSG outbound` / `ufw`) sengaja ditunda sampai pemasangan agent log Anggota E selesai.
+  - Pembatasan internet keluar (`NSG outbound` / `ufw` outbound) sengaja ditunda sampai pemasangan agent log Anggota E selesai.
 
 ---
 
@@ -89,6 +90,22 @@ Kedua VM (`vm-dmz` dan `vm-data`) sudah menulis log deteksi host secara persiste
 
 ---
 
+## Penguatan Tambahan yang Sudah Diterapkan di VM Produksi
+
+Selain SSH dan `auditd`, penguatan berikut sudah diterapkan dan diverifikasi di kedua VM:
+
+| # | Area | VM | Konfigurasi yang Diterapkan |
+|---|---|---|---|
+| 1 | Backup database (`pg_dump`) | `vm-data` | Backup format custom terkompresi (`pg_dump -Fc pemira`) di `/var/backups/pemira/pemira-20261214-0958.dump` (folder `700`, file `600` milik `root`, terverifikasi `pg_restore -l`). |
+| 2 | Pembaruan paket OS & reboot | `vm-data`, `vm-dmz` | Seluruh 15 paket tertunda di `vm-data` dan 16 paket di `vm-dmz` telah di-upgrade. `vm-data` telah di-reboot bersih (`reboot-required` hilang); `vm-dmz` tidak memerlukan reboot (`NO_REBOOT_REQUIRED`). |
+| 3 | Cookie sesi & file rahasia | `vm-dmz` | `COOKIE_SECURE` diubah dari `false` menjadi `true` di `/opt/pemira/.env.prod` (`chmod 600`) setelah HTTPS aktif; berkas cadangan `/opt/pemira/.env.prod.bak-tag` dihapus setelah container `backend` terbukti `healthy`. |
+| 4 | Wajib enkripsi TLS DB (`hostssl`) | `vm-data` | Baris `pemira_app` dan `pemira_migrate` pada `/etc/postgresql/16/main/pg_hba.conf` diubah dari `host` menjadi `hostssl` (salinan cadangan disimpan di `pg_hba.conf.bak-hostssl`) lalu dimuat ulang tanpa downtime (`SELECT pg_reload_conf()`). |
+| 5 | Batas koneksi role aplikasi | `vm-data` | `ALTER ROLE pemira_app CONNECTION LIMIT 20;` (pool backend memakai `max_connections(10)`, sehingga `20` memberi ruang aman untuk restart sekaligus mencegah kehabisan koneksi DB). |
+| 6 | Firewall cadangan (`ufw`) | `vm-dmz`, `vm-data` | `ufw` aktif (`default deny incoming`, `default allow outgoing` sementara sampai Anggota E memasang Azure Monitor Agent). `vm-data` hanya membuka `5432/tcp` dan `22/tcp` dari `10.10.1.4`; `vm-dmz` membuka `22/tcp`, `80/tcp`, `443/tcp` (catatan: port Docker tetap disaring utama oleh NSG). |
+| 7 | Proteksi brute-force SSH (`fail2ban`) | `vm-dmz`, `vm-data` | `fail2ban` + `python3-systemd` aktif dengan jail `sshd` (`backend = systemd`, `maxretry = 5`, `findtime = 10m`, `bantime = 1h` di `/etc/fail2ban/jail.d/00-sshd.local`). Di `vm-data`, `10.10.1.4` dimasukkan ke `ignoreip` agar jump host tidak mengunci seluruh tim secara tidak sengaja. |
+
+---
+
 ## Uji dan bukti untuk laporan
 
 Pengujian sudah dijalankan pada kedua VM (`vm-dmz` dan `vm-data`) tanpa mengganggu layanan aplikasi maupun PostgreSQL.
@@ -102,7 +119,12 @@ Pengujian sudah dijalankan pada kedua VM (`vm-dmz` dan `vm-data`) tanpa menggang
 | 5 | Layanan `auditd` & aturan aktif | `vm-dmz`, `vm-data` | `sudo systemctl is-active auditd` dan `sudo auditctl -l` | `active` dan seluruh 9 aturan (`cron_mod` + `tool_download`) tampil |
 | 6 | Deteksi kartu **New cron job** | `vm-dmz`, `vm-data` | Buat lalu hapus `/etc/cron.d/uji-audit-cron`, cek `sudo ausearch -k cron_mod -i \| tail -n 20` | Event `nametype=CREATE` dan `nametype=DELETE` pada `/etc/cron.d/uji-audit-cron` tercatat dengan `key=cron_mod` |
 | 7 | Deteksi kartu **Tool download** | `vm-dmz`, `vm-data` | Jalankan `curl --version > /dev/null` dan `wget --version > /dev/null`, cek `sudo ausearch -k tool_download -i \| tail -n 25` | Event `syscall=execve` pada `/usr/bin/curl` dan `/usr/bin/wget` tercatat dengan `key=tool_download`, tanpa false positive dari healthcheck container |
-| 8 | PostgreSQL & aplikasi tidak terganggu | `vm-data` & publik | `sudo systemctl is-active postgresql` di `vm-data`, dan `curl.exe -i https://pemira-k3.eastasia.cloudapp.azure.com/health` | `active` dan `HTTP/1.1 200 OK` dengan body `{"db":"ok","status":"ok"}` |
+| 8 | Backup `pg_dump` valid | `vm-data` | `sudo ls -lh /var/backups/pemira/*.dump` dan `sudo pg_restore -l <file> \| head -n 20` | File izin `-rw-------` milik `root`, daftar TOC tabel & ACL terbaca normal |
+| 9 | Update & persistensi pasca-reboot | `vm-data`, `vm-dmz` | Cek `/var/run/reboot-required`, `sudo systemctl is-active postgresql auditd ssh`, `sudo auditctl -l` | `vm-data` bebas `reboot-required`, semua layanan `active`, 9 rule `auditd` tetap aktif; `vm-dmz` `NO_REBOOT_REQUIRED` |
+| 10 | `COOKIE_SECURE=true` aktif | `vm-dmz` | `docker inspect pemira-backend-1 ... \| grep '^COOKIE_SECURE='` dan `ls -la /opt/pemira/.env*` | `COOKIE_SECURE=true`, `pemira-backend-1` `healthy`, `.env.prod.bak-tag` sudah tidak ada |
+| 11 | PostgreSQL `hostssl` & batas koneksi | `vm-data` | Query `pg_hba_file_rules` dan `pg_roles` (`rolconnlimit`) | `type = hostssl` tanpa error untuk `pemira_app` & `pemira_migrate`; `pemira_app` `rolconnlimit = 20` |
+| 12 | `ufw` & `fail2ban` aktif | `vm-dmz`, `vm-data` | `sudo ufw status verbose` dan `sudo fail2ban-client status sshd` | `ufw` `Status: active` sesuai daftar port; jail `sshd` `fail2ban` aktif membaca journal systemd |
+| 13 | PostgreSQL & aplikasi tidak terganggu | `vm-data` & publik | `sudo systemctl is-active postgresql` di `vm-data`, dan `curl.exe -i https://pemira-k3.eastasia.cloudapp.azure.com/health` | `active` dan `HTTP/1.1 200 OK` dengan body `{"db":"ok","status":"ok"}` |
 
 ---
 
@@ -124,6 +146,7 @@ Pemasangan `auditd`, update keamanan paket Ubuntu, dan instalasi Azure Monitor A
 
 ## Yang belum dikerjakan & keterbatasan
 
-- **Pembatasan koneksi keluar (`ufw` outbound & `NSG outbound` di `nsg-data`):** menunggu pemasangan Azure Monitor Agent (Anggota E), backup database, dan update paket keamanan Ubuntu selesai. Saat diaktifkan, layanan `AzureMonitor` serta IP sistem Azure (`168.63.129.16`, `169.254.169.254`) tetap diizinkan.
-- **Update paket keamanan Ubuntu tertunda:** dijadwalkan sebelum outbound ditutup (untuk `vm-data`, dijalankan setelah snapshot disk / `pg_dump` database dibuat).
+- **Pembatasan koneksi keluar final (`ufw` outbound & `NSG outbound` di `nsg-data`):** menunggu pemasangan Azure Monitor Agent (Anggota E) selesai. Saat diaktifkan, service tag `AzureMonitor` serta IP sistem Azure (`168.63.129.16`, `169.254.169.254`) tetap diizinkan agar log tetap terkirim ke Log Analytics.
+- **Konfigurasi di Azure Portal:** snapshot disk `vm-data`, penyempitan NSG port `5432` ke `10.10.1.4/32`, dan Resource Lock pada `rg-pemira` dikelola langsung melalui Azure Portal oleh pemegang akun Azure.
+- **Hardening container Docker (`read_only`, `cap_drop: ALL`, `no-new-privileges`, batas memori/CPU):** dijadwalkan melalui PR terpisah pada `docker-compose.prod.yml` setelah pengujian lokal agar tidak mengganggu jalur tulis sementara container.
 - **Akun `azureuser` dipakai bersama oleh tim:** untuk kebutuhan audit personal yang lebih ketat idealnya tiap anggota memakai akun OS terpisah, namun dengan keterbatasan waktu proyek akun `azureuser` dipertahankan agar tidak mengganggu akses operasional tim dan dicatat sebagai keterbatasan sistem.
