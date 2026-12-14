@@ -81,6 +81,13 @@ pub async fn login(
         return Err(AppError::validasi(salah));
     }
 
+    // Batas per username, sebelum query dan Argon2 supaya tebakan beruntun tidak membebani server.
+    let kunci = masuk.username.trim().to_lowercase();
+    state
+        .batas_login
+        .pakai(&kunci, Instant::now())
+        .map_err(AppError::terlalu_sering)?;
+
     let pengguna: Option<Pengguna> = sqlx::query_as(
         "SELECT id, nama, password_hash, role, sudah_memilih FROM users WHERE username = $1",
     )
