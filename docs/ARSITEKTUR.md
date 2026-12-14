@@ -92,13 +92,13 @@ Hak `pemira_app` sengaja sempit:
 | Halaman web | Content-Security-Policy | `frontend/next.config.ts` |
 | Login | Password Argon2, pesan gagal sama untuk username salah atau password salah | backend |
 | MFA | TOTP wajib untuk panitia dan pengawas; 5 kali salah = sesi dihapus; satu kode hanya sekali pakai | backend |
-| Sesi | Cookie `HttpOnly`, `SameSite=Strict`; pemilih 15 menit, admin 30 menit setelah MFA | backend |
+| Sesi | Cookie `HttpOnly`, `SameSite=Strict`, `Secure` (`COOKIE_SECURE=true` di produksi HTTPS); pemilih 15 menit, admin 30 menit setelah MFA | backend + `.env.prod` |
 | Hak akses | Cek role di setiap endpoint; hasil hanya tampil setelah ditutup | backend |
 | Pemilu | Satu orang satu suara (transaksi + kolom `sudah_memilih`), suara anonim | backend + skema |
 | Panitia | Export daftar hadir maksimal 1x per menit (429); aksi panitia wajib `Content-Type: JSON` (415) | backend |
-| Database | Role terpisah, hak minimum, `ballots` INSERT-only | migrasi |
+| Database | Role terpisah, hak minimum, `ballots` INSERT-only, wajib TLS (`hostssl`), `CONNECTION LIMIT 20` untuk `pemira_app`, backup `pg_dump` | migrasi + `vm-data` |
 | Log | Log JSON ke stdout: `login_sukses`, `login_gagal`, `mfa_gagal`, `akses_ditolak`, `suara_masuk` (tanpa pilihan kandidat), `aksi_panitia` | backend |
-| Host & SSH | Login `root` dan password dimatikan, `MaxAuthTries 3`, hanya SSH key | `vm-dmz` & `vm-data` (`deploy/hardening/`) |
+| Host & SSH | Login `root` dan password dimatikan, `MaxAuthTries 3`, hanya SSH key, `ufw` inbound ketat + `fail2ban` (`sshd`), paket OS ter-update | `vm-dmz` & `vm-data` (`deploy/hardening/`) |
 | Deteksi host | `auditd` memantau `/etc/cron*` + `/var/spool/cron/crontabs` (`cron_mod`) dan `curl`/`wget` (`tool_download`) | `vm-dmz` & `vm-data` (`docs/HARDENING.md`) |
 
 ### Belum ada (bagian anggota kelompok / tahap Azure)
