@@ -112,6 +112,8 @@ Audit menyeluruh terakhir: **16 Desember 2026**, pada versi produksi `sha-55c2cd
 | MFA | TOTP wajib untuk panitia dan pengawas, kode sekali pakai, secret terenkripsi AES-256, batas tebakan per sesi dan per akun | `backend/tests/admin.rs`, `backend/tests/skema.rs` |
 | Sesi | Cookie `HttpOnly`, `Secure`, `SameSite=Strict`. Token baru setelah MFA. Database hanya menyimpan hash token | `backend/tests/auth.rs` |
 | Surat suara | Tabel `ballots` hanya bisa ditambah (INSERT), tanpa kolom pemilih dan waktu. Akun aplikasi tidak bisa membacanya, membuat tabel, atau menghapus tabel | [docs/database/](docs/database/README.md) dan bukti screenshot |
+| NSG vm-dmz | Masuk hanya port 80 dan 443 dari Internet, port 22 hanya dari daftar IP anggota kelompok. Sisanya ditolak `DenyAllInBound` | Screenshot *Inbound security rules* di portal Azure, 17 Des 2026 |
+| NSG vm-data | Masuk hanya port 5432 dan 22 dari subnet dmz `10.10.1.0/24`. Aturan `Deny-VNet-Lain` (prioritas 4000) menimpa izin bawaan antar-VNet, jadi port lain tertutup walau dari dalam VNet. Tidak ada aturan dari Internet | Screenshot *Inbound security rules* di portal Azure, 17 Des 2026 |
 | Host | SSH hanya dengan kunci, root tidak bisa login, X11 mati, fail2ban, auditd, update keamanan otomatis (0 tertunda) | `sshd -T`, `apt list --upgradable` |
 | Ekspor | Perlindungan CSV injection, satu ekspor per menit per panitia | `backend/src/routes/panitia.rs` (`sel_csv_aman`), `backend/tests/admin.rs` |
 | Pemantauan | Log aplikasi, WAF, database, dan syslog masuk Log Analytics dengan 10 alert | [docs/LAPORAN-LOG-ALERT.md](docs/LAPORAN-LOG-ALERT.md) |
@@ -133,7 +135,9 @@ Audit menyeluruh terakhir: **16 Desember 2026**, pada versi produksi `sha-55c2cd
 | Fitur reset voting aktif di produksi (`IZINKAN_RESET=true`) | Sengaja untuk simulasi. **Wajib dimatikan** dan hak `EXECUTE` fungsi reset dicabut sebelum pemilihan sungguhan |
 | Kerahasiaan suara dari orang dalam: admin server yang mencocokkan waktu log `suara_masuk` dengan urutan baris di database secara teori bisa menebak pilihan | Keterbatasan desain. Akses ke kedua sumber dibatasi ke admin. Mitigasi lanjutan: acak urutan penyimpanan suara atau tunda pencatatan log |
 | CSP masih mengizinkan `unsafe-inline` untuk script | Dibutuhkan Next.js. Risiko rendah karena tidak ada input pengguna yang dirender sebagai HTML |
-| Aturan NSG Azure dan `cargo audit` | Belum diperiksa di audit ini |
+| Peringatan portal Azure pada `Deny-VNet-Lain`: aturan ini menolak lalu lintas dari `AzureLoadBalancer` dan antar-VNet | Diterima. Tidak ada load balancer dan vm-data tidak punya IP publik. Pengiriman log (keluar) tidak terpengaruh, terbukti heartbeat dan log vm-data tetap masuk Log Analytics |
+| Daftar IP SSH di NSG vm-dmz bisa usang bila IP anggota berganti | Perbarui saat ada anggota yang tidak bisa SSH. Hapus IP yang sudah tidak dipakai |
+| `cargo audit` untuk dependensi backend | Belum diperiksa di audit ini |
 
 ## Dokumentasi
 
