@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { api, ApiError, pesanError } from "./api";
 import { ambil, lupakanSemua, simpan } from "./ingatan";
 import { tujuanSesi } from "./rute";
+import { KUNCI_SESI, type DataSesi } from "./sesi";
 import { KUNCI_KODE } from "./surat";
 import type { Me, Pemilihan, Role } from "./types";
 
@@ -11,9 +12,6 @@ import type { Me, Pemilihan, Role } from "./types";
 export const PEMILIH = ["pemilih"] as const;
 export const PANITIA = ["panitia"] as const;
 export const ADMIN = ["panitia", "pengawas"] as const;
-
-type DataSesi = { me: Me; pemilihan: Pemilihan };
-const KUNCI_SESI = "sesi";
 
 /** Sesi habis: lupakan semua data di memori, lalu ke halaman masuk. */
 function sesiHabis(router: ReturnType<typeof useRouter>, e: ApiError, tujuan: string) {
@@ -51,6 +49,8 @@ export function useSesi(boleh: readonly Role[]) {
     return lama && boleh.includes(lama.me.role) ? lama : null;
   });
   const [error, setError] = useState("");
+  // true setelah data di atas dicek langsung ke server pada kunjungan ini.
+  const [dariServer, setDariServer] = useState(false);
 
   const muat = useCallback(async () => {
     setError("");
@@ -60,6 +60,7 @@ export function useSesi(boleh: readonly Role[]) {
       const pemilihan = await api<Pemilihan>("/pemilihan");
       simpan(KUNCI_SESI, { me, pemilihan });
       setData({ me, pemilihan });
+      setDariServer(true);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         setData(null);
@@ -87,5 +88,5 @@ export function useSesi(boleh: readonly Role[]) {
     }
   }
 
-  return { me: data?.me, pemilihan: data?.pemilihan, error, muatUlang: muat, keluar };
+  return { me: data?.me, pemilihan: data?.pemilihan, dariServer, error, muatUlang: muat, keluar };
 }
