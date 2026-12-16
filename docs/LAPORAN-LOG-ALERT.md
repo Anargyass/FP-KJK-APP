@@ -26,7 +26,7 @@
 - **Lokasi Log:** `/var/log/postgresql/postgresql-16-main.log`
 - **Status:** `[x] Selesai` (diterapkan aman via `ALTER SYSTEM` + `pg_reload_conf()`, tanpa menjalankan ulang migrate/seed)
 - **Bukti Screenshot:**
-  - ![alt text](image-1.png)
+  - ![alt text](screenshots/image-1.png)
 
 ### A.3 Keputusan Pengambilan Log Container Docker (`vm-dmz`)
 
@@ -54,7 +54,7 @@
 - **Batas Biaya Harian (Daily Cap):** `0.1 GB/hari`
 - **Masa Simpan Log (Retention):** `30 hari`
 - **Bukti Screenshot:**
-  - ![alt text](image-2.png)
+  - ![alt text](screenshots/image-2.png)
     -> Daily cap (0.1 GB) & Data Retention (30 hari)
 
 ### B.2 Konfigurasi AMA & Data Collection Rules (DCR)
@@ -66,22 +66,22 @@
 | `dcr-pemira-postgres`  | `vm-data`           | `/var/log/postgresql/postgresql-16-main.log`                                   | `PemiraPostgres_CL` | `[x]`  |
 
 - **Bukti Screenshot:**
-  - ![alt text](image-3.png)
+  - ![alt text](screenshots/image-3.png)
 
 ### B.3 Azure Activity Log & NSG Flow Logs
 
 - **Azure Activity Log → `law-pemira`:** `[x] Terhubung` (kategori `Administrative` & `Security` ke `AzureActivity`)
 - **NSG Flow Logs (Opsional):** `[x] Tidak digunakan (hemat kredit Azure for Students)`
 - **Bukti Screenshot:**
-  - ![alt text](image-10.png)
+  - ![alt text](screenshots/image-10.png)
 
 ### B.4 Verifikasi Data Masuk di Log Analytics
 
 - **Bukti Screenshot Query KQL:**
-  - ![alt text](image-4.png)
-  - ![alt text](image-5.png)
-  - ![alt text](image-6.png)
-  - ![alt text](image-7.png)
+  - ![alt text](screenshots/image-4.png)
+  - ![alt text](screenshots/image-5.png)
+  - ![alt text](screenshots/image-6.png)
+  - ![alt text](screenshots/image-7.png)
 
 ---
 
@@ -102,19 +102,19 @@
 
 ### C.1 Daftar Alert Rule Terpasang
 
-- ![alt text](image-8.png)
+- ![alt text](screenshots/image-8.png)
 
 ### C.2 Hasil Uji Alert Aplikasi & WAF (`PemiraDocker_CL`)
 
 #### 1. Serangan SQL Injection & Blokir WAF (`alert-pemira-sqli-waf`) — **Terbukti `Fired`**
 
 - **Skenario Uji:** Mengirim payload `GET /api/kandidat?cari=' OR 1=1--` lewat `curl.exe`, diblokir WAF dengan `403 Forbidden`.
-- **Bukti Log & Email Alert:** ![alt text](image-9.png)
+- **Bukti Log & Email Alert:** ![alt text](screenshots/image-9.png)
 
 #### 2. Brute Force Login & Rate Limit 429 (`alert-pemira-bruteforce-login`) — **Terbukti `Fired`**
 
 - **Skenario Uji:** Mengirim 11x percobaan `POST /api/auth/login` dengan sandi salah ke akun dummy `uji-alert-e` (menghasilkan `401` `login_gagal` dan `429` dari rate limit WAF).
-- ![alt text](image-11.png)
+- ![alt text](screenshots/image-11.png)
 
 #### 3. Brute Force MFA (`alert-pemira-bruteforce-mfa`)
 
@@ -133,14 +133,14 @@
 #### 6. Database Security: Auth Gagal, Permission Denied & DDL (`alert-pemira-db-security`)
 
 - **Skenario Uji:** Uji koneksi ke PostgreSQL `vm-data` dengan user `pemira_app` dan sandi salah (`FATAL: password authentication failed for user "pemira_app"`).
-- **Bukti Log:** ![alt text](image-12.png)
+- **Bukti Log:** ![alt text](screenshots/image-12.png)
 
 ### C.4 Hasil Uji Alert Host, Portal & Kesehatan Server
 
 #### 7. Login SSH Berhasil (`alert-pemira-ssh-login`) — **Terbukti Aktif di `Syslog`**
 
 - **Skenario Uji:** Koneksi SSH ke `vm-dmz` dan `vm-data` (`Accepted publickey`).
-- **Bukti Log:** ![alt text](image-13.png)
+- **Bukti Log:** ![alt text](screenshots/image-13.png)
 
 #### 8. Perubahan File Penting / Cron / Tool Download (`alert-pemira-host-auditd`)
 
@@ -168,10 +168,10 @@
   4. `Aktivitas Login SSH & Sudo`
   5. `Status Kesehatan VM (Heartbeat)`
 - **Bukti Screenshot:**
-  - ![alt text](image-14.png)
-  - ![alt text](image-15.png)
+  - ![alt text](screenshots/image-14.png)
+  - ![alt text](screenshots/image-15.png)
     ("Panel Suara Masuk masih kosong karena belum dilakukan simulasi pencoblosan (POST /api/suara).")
-  - ![alt text](image-16.png)
+  - ![alt text](screenshots/image-16.png)
 
 ---
 
@@ -181,7 +181,7 @@
 
 - **Backend (`pemira-api`):**
   - Terverifikasi pada baris log `login_gagal` (`username: "uji-alert-e"`, `alasan: "tidak_ada"`) bahwa **password, kode TOTP, cookie sesi, kode tanda terima, dan pilihan kandidat tidak pernah dicatat**.
-  - ![alt text](image-17.png)
+  - ![alt text](screenshots/image-17.png)
 - **WAF (`pemira-waf` & ModSecurity):**
   - Dikonfirmasi dengan Anggota WAF (Ganestri): setelan ModSecurity di `vm-dmz` menggunakan `MODSEC_AUDIT_LOG_PARTS: "AZ"`, format `Native`, debug level `0`, dan bagian `C` (request body) tidak aktif, sehingga isi form login/MFA tidak tercatat di log audit WAF.
 
@@ -189,7 +189,7 @@
 
 - Akses ke `law-pemira` dibatasi melalui Azure RBAC (IAM) hanya untuk anggota tim Pemira.
 - **Bukti Screenshot:**
-  - ![alt text](image-18.png)
+  - ![alt text](screenshots/image-18.png)
 
 ---
 
