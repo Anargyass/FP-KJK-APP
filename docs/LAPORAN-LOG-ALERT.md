@@ -16,8 +16,8 @@
 
 - **Status:** `[x] Selesai`
 - **Bukti Screenshot:**
-  - ![alt text](<screenshots/a1 vm dmz.png>)
-  - ![alt text](<screenshots/a1 vm data.png>)
+  - ![a1 vm dmz](screenshots/a1%20vm%20dmz.png)
+  - ![a1 vm data](screenshots/a1%20vm%20data.png)
 
 ### A.2 Konfigurasi Log PostgreSQL 16 (`vm-data`)
 
@@ -189,7 +189,7 @@
 
 - Akses ke `law-pemira` dibatasi melalui Azure RBAC (IAM) hanya untuk anggota tim Pemira.
 - **Bukti Screenshot:**
-  - ![alt text](image-18.png)`
+  - ![alt text](image-18.png)
 
 ---
 
