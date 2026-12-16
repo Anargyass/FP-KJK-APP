@@ -218,8 +218,8 @@ async fn buka_tutup_partisipasi_dan_hasil() {
         assert_eq!(jumlah, [&json!(0), &json!(1), &json!(0)]);
         assert_eq!(
             hasil[0],
-            json!({"kandidat_id": 1, "nomor_urut": 1, "nama_ketua": "Andi Pratama",
-                   "nama_wakil": "Budi Santoso", "jumlah": 0})
+            json!({"kandidat_id": 1, "nomor_urut": 1, "nama_ketua": "Azfaro Zid Ilmi",
+                   "nama_wakil": "Anargya Shafa Setiyadi Putra", "jumlah": 0})
         );
     }
 }

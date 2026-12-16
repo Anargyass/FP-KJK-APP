@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { api, pesanError } from "@/lib/api";
+import { lupakanSemua } from "@/lib/ingatan";
 import { tujuanSesi } from "@/lib/rute";
 import type { LoginRespons } from "@/lib/types";
 
@@ -29,6 +30,8 @@ export default function Login() {
         username: username.trim(),
         password,
       });
+      // Akun baru: jangan sampai data akun sebelumnya di tab ini tampil sesaat.
+      lupakanSemua();
       router.replace(tujuanSesi({ role: user.role, mfa_ok: !perlu_mfa }));
     } catch (e) {
       setError(pesanError(e));

@@ -19,9 +19,9 @@ const pemilihan = {
   ditutup_at: null,
 };
 const kandidat = [
-  [1, "Andi Pratama", "Informatika", "Budi Santoso", "Sistem Informasi", "Laporan dana kegiatan terbit tiap bulan."],
-  [2, "Citra Lestari", "Hukum", "Dewi Anggraini", "Akuntansi", "Ruang belajar buka sampai malam."],
-  [3, "Eko Saputra", "Teknik Elektro", "Fajar Nugroho", "Manajemen", "Dana UKM cair paling lama dua minggu."],
+  [1, "Azfaro Zid Ilmi", "Teknologi Informasi", "Anargya Shafa Setiyadi Putra", "Teknologi Informasi", "Kampus terbuka"],
+  [2, "Alghifari Rantiga Isdar", "Teknologi Informasi", "Bambang Nasarillah", "Teknologi Informasi", "Transparansi anggaran"],
+  [3, "Nadia Iqlima Al Fairuz", "Teknologi Informasi", "Ganestri Naurah", "Teknologi Informasi", "Fasilitas untuk semua"],
 ].map(([nomor, nama_ketua, prodi_ketua, nama_wakil, prodi_wakil, visi]) => ({
   id: nomor, nomor_urut: nomor, nama_ketua, prodi_ketua, nama_wakil, prodi_wakil, visi,
 }));

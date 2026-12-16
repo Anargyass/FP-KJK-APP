@@ -71,12 +71,13 @@ async fn pemilihan_dan_kandidat_sesuai_kontrak() {
     assert_eq!(daftar.len(), 3);
     assert_eq!(
         daftar[0],
-        json!({"id": 1, "nomor_urut": 1, "nama_ketua": "Andi Pratama", "prodi_ketua": "Informatika",
-               "nama_wakil": "Budi Santoso", "prodi_wakil": "Sistem Informasi", "visi": "Kampus terbuka"})
+        json!({"id": 1, "nomor_urut": 1, "nama_ketua": "Azfaro Zid Ilmi", "prodi_ketua": "Teknologi Informasi",
+               "nama_wakil": "Anargya Shafa Setiyadi Putra", "prodi_wakil": "Teknologi Informasi",
+               "visi": "Kampus terbuka"})
     );
 
     // Cocok pada nama ketua atau wakil, tanpa peduli huruf besar.
-    for (cari, nomor) in [("citra", 2), ("fani", 3)] {
+    for (cari, nomor) in [("alghifari", 2), ("ganestri", 3)] {
         let r = kirim(
             &app,
             "GET",

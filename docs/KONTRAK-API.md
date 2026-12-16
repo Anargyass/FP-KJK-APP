@@ -125,8 +125,8 @@ Error: 401 `BELUM_LOGIN`. Frontend memanggilnya saat aplikasi dibuka untuk menen
 [
   {
     "id": 1, "nomor_urut": 1,
-    "nama_ketua": "Andi Pratama", "prodi_ketua": "Informatika",
-    "nama_wakil": "Budi Santoso", "prodi_wakil": "Sistem Informasi",
+    "nama_ketua": "Azfaro Zid Ilmi", "prodi_ketua": "Teknologi Informasi",
+    "nama_wakil": "Anargya Shafa Setiyadi Putra", "prodi_wakil": "Teknologi Informasi",
     "visi": "Kampus terbuka"
   }
 ]
@@ -173,8 +173,8 @@ Error: 401 `BELUM_LOGIN`. Frontend memanggilnya saat aplikasi dibuka untuk menen
   "ditutup_at": "2026-12-18T09:00:00Z",
   "total_suara": 9,
   "hasil": [
-    { "kandidat_id": 1, "nomor_urut": 1, "nama_ketua": "Andi Pratama", "nama_wakil": "Budi Santoso", "jumlah": 5 },
-    { "kandidat_id": 2, "nomor_urut": 2, "nama_ketua": "Citra Lestari", "nama_wakil": "Dewi Anggraini", "jumlah": 4 }
+    { "kandidat_id": 1, "nomor_urut": 1, "nama_ketua": "Azfaro Zid Ilmi", "nama_wakil": "Anargya Shafa Setiyadi Putra", "jumlah": 5 },
+    { "kandidat_id": 2, "nomor_urut": 2, "nama_ketua": "Alghifari Rantiga Isdar", "nama_wakil": "Bambang Nasarillah", "jumlah": 4 }
   ]
 }
 ```

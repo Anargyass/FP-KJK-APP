@@ -6,6 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { CapJari } from "@/components/CapJari";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { api, ApiError, pesanError } from "@/lib/api";
+import { harusKeSuratSuara } from "@/lib/sesi";
 import { KUNCI_KODE } from "@/lib/surat";
 import type { CekRespons } from "@/lib/types";
 import { PEMILIH, useSesi } from "@/lib/useSesi";
@@ -13,24 +14,38 @@ import { PEMILIH, useSesi } from "@/lib/useSesi";
 // Halaman ini sengaja tidak tahu siapa yang dicoblos: yang dibawa ke sini hanya kode.
 export default function TandaTerima() {
   const router = useRouter();
-  const { me, pemilihan, error, muatUlang, keluar } = useSesi(PEMILIH);
+  const { me, pemilihan, dariServer, error, muatUlang, keluar } = useSesi(PEMILIH);
   const [kode, setKode] = useState<string | null | undefined>(undefined); // undefined = belum dibaca
   const [salin, setSalin] = useState("");
   const [cek, setCek] = useState("");
   const [hasilCek, setHasilCek] = useState("");
   const [memeriksa, setMemeriksa] = useState(false);
 
-  // Dibaca sekali lalu langsung dihapus: setelah muat ulang kode tidak tampil lagi.
   useEffect(() => {
     const tersimpan = sessionStorage.getItem(KUNCI_KODE);
-    sessionStorage.removeItem(KUNCI_KODE);
     setKode((lama) => lama ?? tersimpan);
   }, []);
 
-  // Dibuka langsung padahal belum memilih: kembali ke surat suara.
+  // Kode baru dihapus dari tab setelah server memastikan suara tercatat dan kode tampil.
+  // Setelah itu muat ulang tidak menampilkannya lagi.
+  const kodeTampil = dariServer && !!me?.sudah_memilih && !!kode;
   useEffect(() => {
-    if (me && !me.sudah_memilih) router.replace("/surat-suara");
-  }, [me, router]);
+    if (kodeTampil) sessionStorage.removeItem(KUNCI_KODE);
+  }, [kodeTampil]);
+
+  // Kode hanya tampil sekali: ingatkan sebelum halaman dimuat ulang atau ditutup.
+  useEffect(() => {
+    if (!kode) return;
+    const tahan = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener("beforeunload", tahan);
+    return () => removeEventListener("beforeunload", tahan);
+  }, [kode]);
+
+  // Dibuka langsung padahal belum memilih: kembali ke surat suara. Hanya kalau server
+  // yang bilang begitu, bukan ingatan tab yang bisa saja tertinggal.
+  useEffect(() => {
+    if (harusKeSuratSuara(me, dariServer)) router.replace("/surat-suara");
+  }, [me, dariServer, router]);
 
   if (!me || !pemilihan || !me.sudah_memilih || kode === undefined) {
     return (
@@ -72,9 +87,15 @@ export default function TandaTerima() {
         <h1>{kode ? "Kelingkingmu sudah bertinta" : "Kamu sudah memilih"}</h1>
         <p>
           {kode
-            ? "Suaramu tercatat. Kode tidak memuat pilihanmu dan hanya ditampilkan sekali."
-            : "Kode tanda terima sudah pernah ditampilkan. Suara tidak bisa dikirim lagi."}
+            ? "Suaramu tercatat. Kode di bawah tidak memuat pilihanmu."
+            : "Suaramu sudah tercatat. Demi kerahasiaan, kode tanda terima hanya tampil sekali tepat setelah mencoblos. Kalau tidak sempat dicatat, suaramu tetap dihitung."}
         </p>
+        {kode && (
+          <p className="awas">
+            <strong>Catat atau salin kode sekarang.</strong> Kode tidak bisa dilihat lagi setelah halaman ini dimuat
+            ulang atau ditutup.
+          </p>
+        )}
         <div className="kartu">
           {kode && (
             <>
@@ -87,6 +108,7 @@ export default function TandaTerima() {
               <p aria-live="polite">{salin}</p>
             </>
           )}
+          {!kode && <p>Punya kode? Cek di sini.</p>}
           <form className="cek" onSubmit={cekKode}>
             <input
               aria-label="Cek kode"

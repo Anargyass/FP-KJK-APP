@@ -7,6 +7,7 @@ import { ErrorAlert } from "@/components/ErrorAlert";
 import { KartuKandidat, Titik } from "@/components/KartuKandidat";
 import { Konfirmasi } from "@/components/Konfirmasi";
 import { api, ApiError, pesanError } from "@/lib/api";
+import { tandaiSudahMemilih } from "@/lib/sesi";
 import { jeda, KUNCI_KODE } from "@/lib/surat";
 import type { Kandidat, Me, SuaraRespons } from "@/lib/types";
 import { PEMILIH, useSesi } from "@/lib/useSesi";
@@ -71,6 +72,7 @@ export default function SuratSuara() {
     try {
       const { kode_tanda_terima } = await api<SuaraRespons>("/suara", { kandidat_id: coblosan.id });
       sessionStorage.setItem(KUNCI_KODE, kode_tanda_terima);
+      tandaiSudahMemilih();
       setMasuk(true);
       setTimeout(() => router.replace("/tanda-terima"), jeda(1100));
     } catch (e) {
@@ -114,7 +116,8 @@ export default function SuratSuara() {
           {me.sudah_memilih ? (
             <>
               <h1>Kamu sudah memilih</h1>
-              <p>Suara tidak bisa dikirim lagi.</p>
+              <p>Akun ini sudah dipakai memilih di putaran ini. Satu akun hanya satu suara.</p>
+              <p>Bukan kamu yang memilih? Segera lapor panitia.</p>
               <p>
                 <Link href="/tanda-terima">Cek kode tanda terima</Link>
               </p>
