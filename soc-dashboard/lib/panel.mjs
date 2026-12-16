@@ -36,7 +36,7 @@ const KUERI = {
 | take 20`, `PemiraPostgres_CL
 | where TimeGenerated > ${r.ago}
 | where RawData has_any ("permission denied", "password authentication failed", "no pg_hba.conf entry", "STATEMENT:  GRANT", "STATEMENT:  ALTER", "STATEMENT:  DROP")
-| project TimeGenerated, Computer, RawData
+| project TimeGenerated, Computer = column_ifexists("Computer", ""), RawData
 | order by TimeGenerated desc
 | take 20`],
   syslog: (r) => [`Syslog

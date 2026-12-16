@@ -100,3 +100,9 @@ test("syslog: dipisah Accepted, Failed, sudo, audit", () => {
   const r = hasil(k, [[t, "vm-dmz", "sshd", "Accepted publickey for azureuser"], [t, "vm-dmz", "sshd", "Failed password for root"], [t, "vm-dmz", "sshd", "Invalid user admin"], [t, "vm-data", "sudo", "COMMAND=/usr/bin/ls"], [t, "vm-data", "audispd", "type=EXECVE"]]);
   assert.deepEqual(olah("syslog", "1h", [r], SEKARANG).baris.map((b) => b.jenis), ["Accepted", "Failed", "Failed", "sudo", "audit"]);
 });
+
+test("kueri DB keamanan tetap jalan walau tabel tidak punya kolom Computer", () => {
+  const [, db] = susunKueri("keamanan", "24h");
+  assert.ok(db.includes('Computer = column_ifexists("Computer", "")'));
+  assert.ok(!/project TimeGenerated, Computer,/.test(db));
+});
