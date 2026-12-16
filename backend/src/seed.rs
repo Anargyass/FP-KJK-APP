@@ -19,24 +19,24 @@ const PEMILIH: [&str; 10] = [
 
 const PASANGAN: [[&str; 5]; 3] = [
     [
-        "Andi Pratama",
-        "Informatika",
-        "Budi Santoso",
-        "Sistem Informasi",
+        "Azfaro Zid Ilmi",
+        "Teknologi Informasi",
+        "Anargya Shafa Setiyadi Putra",
+        "Teknologi Informasi",
         "Kampus terbuka",
     ],
     [
-        "Citra Lestari",
-        "Teknik Elektro",
-        "Dewi Anggraini",
-        "Manajemen",
+        "Alghifari Rantiga Isdar",
+        "Teknologi Informasi",
+        "Bambang Nasarillah",
+        "Teknologi Informasi",
         "Transparansi anggaran",
     ],
     [
-        "Eko Saputra",
-        "Teknik Industri",
-        "Fani Rahma",
-        "Akuntansi",
+        "Nadia Iqlima Al Fairuz",
+        "Teknologi Informasi",
+        "Ganestri Naurah",
+        "Teknologi Informasi",
         "Fasilitas untuk semua",
     ],
 ];
