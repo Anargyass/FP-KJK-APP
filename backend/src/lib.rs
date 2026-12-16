@@ -36,8 +36,13 @@ pub struct AppState {
     pub batas_mfa: Arc<batas::Batas>,
     /// Export: 1 kali per menit per panitia.
     pub batas_export: Arc<batas::Batas>,
-    /// Login: 5 kali per menit per username (bukan per IP, karena satu kampus bisa berbagi IP).
+    /// Login: 5 kali per menit per pasangan username + IP. Penyerang dari satu IP
+    /// tidak bisa mengunci pemilih yang login dari tempat lain.
     pub batas_login: Arc<batas::Batas>,
+    /// Login: 20 kali per menit per username dari semua IP, batas atas tebakan sandi.
+    pub batas_login_akun: Arc<batas::Batas>,
+    /// MFA: 10 percobaan per 15 menit per akun, supaya login ulang tidak menambah jatah tebakan.
+    pub batas_mfa_akun: Arc<batas::Batas>,
     /// Kode TOTP yang sudah dipakai.
     pub totp_terpakai: Arc<auth::mfa::Terpakai>,
     /// Reset voting: 5 percobaan per 5 menit per panitia.
@@ -59,6 +64,8 @@ impl AppState {
             )),
             batas_export: Arc::new(batas::Batas::new(1, Duration::from_secs(60))),
             batas_login: Arc::new(batas::Batas::new(5, Duration::from_secs(60))),
+            batas_login_akun: Arc::new(batas::Batas::new(20, Duration::from_secs(60))),
+            batas_mfa_akun: Arc::new(batas::Batas::new(10, Duration::from_secs(900))),
             totp_terpakai: Arc::default(),
             batas_reset: Arc::new(batas::Batas::new(5, Duration::from_secs(300))),
             izinkan_reset: false,
