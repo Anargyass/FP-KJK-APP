@@ -81,6 +81,28 @@ fn kode(r: &Jawaban) -> (u16, &str) {
 
 #[tokio::test]
 #[ignore = "butuh postgres, jalankan lewat uji.sh"]
+async fn login_ulang_tidak_menambah_jatah_tebakan_mfa() {
+    let s = siapkan("draft").await;
+    let app = aplikasi(&s, false);
+    let salah = kode_salah(&s, "panitia1");
+    // Dua sesi x 5 tebakan = 10, jatah per akun dalam 15 menit.
+    for _ in 0..2 {
+        let c = masuk(&app, &s, "panitia1").await.sesi();
+        for _ in 0..4 {
+            assert_eq!(kode(&mfa(&app, &c, &salah).await), (401, "MFA_GAGAL"));
+        }
+        assert_eq!(mfa(&app, &c, &salah).await.status, 401);
+    }
+    // Sesi ketiga ditolak walau kodenya benar.
+    let c = masuk(&app, &s, "panitia1").await.sesi();
+    assert_eq!(
+        kode(&mfa(&app, &c, &kode_benar(&s, "panitia1")).await),
+        (429, "TERLALU_SERING")
+    );
+}
+
+#[tokio::test]
+#[ignore = "butuh postgres, jalankan lewat uji.sh"]
 async fn mfa_wajib_dan_sesi_diganti() {
     let s = siapkan("draft").await;
     let app = aplikasi(&s, false);

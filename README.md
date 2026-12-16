@@ -77,11 +77,11 @@ Proxy tidak punya jalur ke database. Backend jadi satu-satunya jembatan ke db.
 | WAF: Nginx + ModSecurity + OWASP CRS, HTTPS | Anggota kelompok | Aktif, termasuk HSTS. Konfigurasi di `deploy/nginx/waf/` |
 | VM database, zona data, grant final | Anggota kelompok | Selesai. Skrip di `deploy/vm-data/` |
 | Hardening host dan auditd | Anggota kelompok | Selesai. Skrip di `deploy/hardening/`, panduan di `docs/HARDENING.md` |
-| Log Analytics dan alert | Anggota kelompok | Belum. Aplikasi menulis log JSON ke stdout |
+| Log Analytics dan alert | Anggota kelompok | Aktif: workspace `law-pemira`, 10 alert rule, workbook `wb-pemira-cctv`, dashboard lokal di `soc-dashboard/`. Laporan di `docs/LAPORAN-LOG-ALERT.md` |
 
 ## Akun demo
 
-Seed membuat 12 akun dan 2 pasangan kandidat. **Password tidak disimpan di repo**: setiap seed membuat password acak baru dan mencetaknya sekali di terminal.
+Seed membuat 12 akun dan 3 pasangan kandidat. **Password tidak disimpan di repo**: setiap seed membuat password acak baru dan mencetaknya sekali di terminal.
 
 | Username | Role | MFA |
 |---|---|---|
@@ -95,6 +95,45 @@ Seed membuat 12 akun dan 2 pasangan kandidat. **Password tidak disimpan di repo*
   node tools/totp.mjs
   ```
   lalu tempel URI atau secret-nya. Skrip mencetak kode 6 digit yang berlaku 30 detik. Satu kode hanya bisa dipakai sekali.
+
+## Laporan keamanan
+
+Audit menyeluruh terakhir: **16 Desember 2026**, pada versi produksi `sha-55c2cde`. Kesimpulan: tidak ada celah berat. Pengujian dilakukan langsung ke server produksi dan lewat 55 tes otomatis backend.
+
+### Yang sudah diuji dan lolos
+
+| Lapisan | Kontrol | Bukti |
+|---|---|---|
+| Jaringan | Hanya port 22, 80, 443 terbuka. Database hanya mendengar di jaringan internal `10.10.2.4` dan hanya menerima `hostssl` dari `10.10.1.4` | `ss -ltnp` dan `pg_hba.conf` di vm-data |
+| HTTPS | TLS 1.2 dan 1.3 saja (TLS 1.1 ditolak), HSTS 1 tahun, sertifikat berlaku sampai 13 Mar 2027 | `curl -I`, uji TLS 1.1 |
+| WAF | Percobaan XSS dan SQL injection diblokir (403) oleh ModSecurity + OWASP CRS | `curl` dengan payload uji |
+| Header | CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `X-Robots-Tag` | `curl -I` |
+| Login | Password argon2id, pesan gagal seragam (tidak membocorkan username), batas percobaan per username + IP dan per akun | `backend/tests/auth.rs` |
+| MFA | TOTP wajib untuk panitia dan pengawas, kode sekali pakai, secret terenkripsi AES-256, batas tebakan per sesi dan per akun | `backend/tests/admin.rs`, `backend/tests/skema.rs` |
+| Sesi | Cookie `HttpOnly`, `Secure`, `SameSite=Strict`. Token baru setelah MFA. Database hanya menyimpan hash token | `backend/tests/auth.rs` |
+| Surat suara | Tabel `ballots` hanya bisa ditambah (INSERT), tanpa kolom pemilih dan waktu. Akun aplikasi tidak bisa membacanya, membuat tabel, atau menghapus tabel | [docs/database/](docs/database/README.md) dan bukti screenshot |
+| Host | SSH hanya dengan kunci, root tidak bisa login, X11 mati, fail2ban, auditd, update keamanan otomatis (0 tertunda) | `sshd -T`, `apt list --upgradable` |
+| Ekspor | Perlindungan CSV injection, satu ekspor per menit per panitia | `backend/src/routes/panitia.rs` (`sel_csv_aman`), `backend/tests/admin.rs` |
+| Pemantauan | Log aplikasi, WAF, database, dan syslog masuk Log Analytics dengan 10 alert | [docs/LAPORAN-LOG-ALERT.md](docs/LAPORAN-LOG-ALERT.md) |
+| Dependensi | `pnpm audit`: 0 kerentanan | `corepack pnpm audit` |
+
+### Temuan yang sudah diperbaiki (16 Des 2026)
+
+| Temuan | Risiko | Perbaikan |
+|---|---|---|
+| Batas login hanya per username | Orang iseng bisa sengaja salah password berulang untuk mengunci akun pemilih tertentu | Batas 5 kali per menit dihitung per **username + IP**. Ditambah batas total 20 kali per menit per username dari semua IP |
+| Batas login Nginx 10 per menit per IP tanpa toleransi lonjakan | Pemilih di WiFi kampus berbagi satu IP, sebagian bisa ditolak (429) | 30 per menit per IP dengan toleransi lonjakan 20 permintaan. Batas ketat dipindah ke backend |
+| Tebakan MFA bisa dikalikan dengan login ulang | Penyerang yang tahu password bisa mencoba sekitar 25 kode per menit | Batas 10 tebakan per 15 menit per akun, tidak ikut baru saat login ulang |
+| Versi Nginx terlihat di port 80 | Penyerang tahu versi persis untuk mencari celah | `server_tokens off` untuk semua blok server |
+
+### Risiko yang diterima atau ditunda
+
+| Risiko | Status |
+|---|---|
+| Fitur reset voting aktif di produksi (`IZINKAN_RESET=true`) | Sengaja untuk simulasi. **Wajib dimatikan** dan hak `EXECUTE` fungsi reset dicabut sebelum pemilihan sungguhan |
+| Kerahasiaan suara dari orang dalam: admin server yang mencocokkan waktu log `suara_masuk` dengan urutan baris di database secara teori bisa menebak pilihan | Keterbatasan desain. Akses ke kedua sumber dibatasi ke admin. Mitigasi lanjutan: acak urutan penyimpanan suara atau tunda pencatatan log |
+| CSP masih mengizinkan `unsafe-inline` untuk script | Dibutuhkan Next.js. Risiko rendah karena tidak ada input pengguna yang dirender sebagai HTML |
+| Aturan NSG Azure dan `cargo audit` | Belum diperiksa di audit ini |
 
 ## Dokumentasi
 

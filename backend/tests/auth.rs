@@ -102,6 +102,49 @@ async fn login_dibatasi_per_username() {
     assert_eq!(masuk(&app, &s, "2207002").await.status, 200);
 }
 
+/// Login dengan header X-Real-IP, seperti yang diisi Nginx.
+async fn login_dari(app: &axum::Router, ip: &str, username: &str, password: &str) -> u16 {
+    let req = Request::builder()
+        .method("POST")
+        .uri(LOGIN)
+        .header("content-type", "application/json")
+        .header("x-real-ip", ip)
+        .body(Body::from(
+            json!({"username": username, "password": password}).to_string(),
+        ))
+        .unwrap();
+    jalankan(app, req).await.status
+}
+
+#[tokio::test]
+#[ignore = "butuh postgres, jalankan lewat uji.sh"]
+async fn penyerang_satu_ip_tidak_mengunci_pemilih_di_ip_lain() {
+    let s = siapkan("draft").await;
+    let app = aplikasi(&s, false);
+    for _ in 0..5 {
+        assert_eq!(login_dari(&app, "203.0.113.9", "2207001", "salah").await, 401);
+    }
+    assert_eq!(login_dari(&app, "203.0.113.9", "2207001", "salah").await, 429);
+    // Pemilih asli dari IP lain tetap bisa masuk.
+    let sandi = s.sandi("2207001").to_string();
+    assert_eq!(login_dari(&app, "10.0.0.5", "2207001", &sandi).await, 200);
+}
+
+#[tokio::test]
+#[ignore = "butuh postgres, jalankan lewat uji.sh"]
+async fn login_dibatasi_total_per_username_dari_banyak_ip() {
+    let s = siapkan("draft").await;
+    let app = aplikasi(&s, false);
+    // 4 IP x 5 percobaan = 20, batas total per username.
+    for ip in ["198.51.100.1", "198.51.100.2", "198.51.100.3", "198.51.100.4"] {
+        for _ in 0..5 {
+            assert_eq!(login_dari(&app, ip, "2207001", "salah").await, 401);
+        }
+    }
+    let sandi = s.sandi("2207001").to_string();
+    assert_eq!(login_dari(&app, "198.51.100.5", "2207001", &sandi).await, 429);
+}
+
 #[tokio::test]
 #[ignore = "butuh postgres, jalankan lewat uji.sh"]
 async fn request_buruk_ditolak_dengan_bentuk_seragam() {

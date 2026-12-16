@@ -81,11 +81,17 @@ pub async fn login(
         return Err(AppError::validasi(salah));
     }
 
-    // Batas per username, sebelum query dan Argon2 supaya tebakan beruntun tidak membebani server.
+    // Batas sebelum query dan Argon2 supaya tebakan beruntun tidak membebani server.
+    // Per username + IP (IP diisi Nginx, nilai klien ditimpa), lalu batas total per username.
     let kunci = masuk.username.trim().to_lowercase();
+    let kini = Instant::now();
     state
         .batas_login
-        .pakai(&kunci, Instant::now())
+        .pakai(&format!("{kunci}|{}", k.ip), kini)
+        .map_err(AppError::terlalu_sering)?;
+    state
+        .batas_login_akun
+        .pakai(&kunci, kini)
         .map_err(AppError::terlalu_sering)?;
 
     let pengguna: Option<Pengguna> = sqlx::query_as(
@@ -204,6 +210,11 @@ pub async fn verifikasi_mfa(
 
     let lama = guard::token(&headers).ok_or_else(sesi_habis)?;
     // Jatah diambil sebelum kode dicek, supaya request serentak ikut terhitung.
+    // Batas per akun dulu: login ulang membuat sesi baru, tapi jatah ini tidak ikut baru.
+    state
+        .batas_mfa_akun
+        .pakai(&sesi.user_id.to_string(), Instant::now())
+        .map_err(AppError::terlalu_sering)?;
     let Ok(ke) = state.batas_mfa.pakai(&sesi.id_hash, Instant::now()) else {
         sesi::hapus(&state.db, lama).await?;
         return Err(sesi_habis());
