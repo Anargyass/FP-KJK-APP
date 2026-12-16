@@ -163,8 +163,9 @@ Error: 401 `BELUM_LOGIN`. Frontend memanggilnya saat aplikasi dibuka untuk menen
 
 ### `GET /api/partisipasi` (panitia, pengawas)
 ```json
-{ "status": "dibuka", "total_pemilih": 10, "sudah_memilih": 4, "persen": 40.0 }
+{ "status": "dibuka", "total_pemilih": 10, "sudah_memilih": 4, "persen": 40.0, "reset_aktif": false }
 ```
+`reset_aktif` = nilai `IZINKAN_RESET` di server, dipakai frontend untuk menampilkan tombol reset.
 
 ### `GET /api/hasil` (panitia, pengawas; hanya saat `ditutup`)
 ```json
@@ -184,6 +185,41 @@ Error: 409 `STATUS_TIDAK_SESUAI` ("Hasil belum tersedia") bila belum ditutup. Da
 - Error 409 `STATUS_TIDAK_SESUAI`: buka hanya dari `draft` dan minimal 2 kandidat; tutup hanya dari `dibuka`.
 - Log `aksi_panitia` dengan `aksi: "buka" | "tutup"`.
 - Frontend: tombol yang tidak berlaku pada status sekarang **dinonaktifkan + alasan** (misal "Butuh minimal 2 kandidat"). Tombol tutup memakai dialog konfirmasi karena tidak bisa dibatalkan.
+
+### `POST /api/panitia/pemilihan/reset` (panitia, hanya `ditutup`, hanya bila `IZINKAN_RESET=true`)
+Untuk mengulang simulasi. Mengarsipkan hasil putaran sekarang, lalu mengosongkan suara.
+```json
+// request
+{ "kode": "123456", "konfirmasi": "RESET" }
+// 200
+{ "status": "draft", "putaran_arsip": 1 }
+```
+Urutan pemeriksaan (berhenti di yang pertama gagal):
+1. Role panitia (pengawas dan pemilih → 403 `AKSES_DITOLAK`).
+2. `IZINKAN_RESET` mati → 403 `FITUR_MATI`, log `akses_ditolak` dengan `aksi: "reset"`, `alasan: "fitur_mati"`.
+3. `kode` 6 digit dan `konfirmasi` persis `RESET` → selain itu 400 `VALIDASI`.
+4. Status harus `ditutup` → selain itu 409 `STATUS_TIDAK_SESUAI`.
+5. Batas 5 percobaan per 5 menit per panitia → 429 `TERLALU_SERING`.
+6. Kode TOTP baru (sekali pakai per langkah 30 detik, kode yang dipakai saat login ditolak) → 403 `MFA_GAGAL`, log `mfa_gagal` dengan `aksi: "reset"`.
+7. Fungsi database `reset_pemilihan(user_id)` dalam satu transaksi: kunci baris pemilihan, arsipkan ke `riwayat_putaran`, hapus `ballots` dan `tanda_terima`, keluarkan sesi pemilih, `sudah_memilih = false`, status `draft`.
+
+Log `aksi_panitia` dengan `aksi: "reset"` dan `putaran_arsip`. Tidak ada nama event baru.
+
+Pengaman di database (migrasi `0006`):
+- `pemira_app` tetap **tidak punya** hak DELETE/TRUNCATE pada `ballots` dan `tanda_terima`. Penghapusan hanya lewat fungsi `reset_pemilihan` (`SECURITY DEFINER`, `search_path` dikunci) yang menolak bila pelaku bukan panitia atau status belum `ditutup`.
+- `riwayat_putaran` hanya bisa dibaca `pemira_app` (tidak bisa diubah atau dihapus dari aplikasi).
+- Untuk pemilihan sungguhan, matikan di dua lapis: `IZINKAN_RESET=false` di `.env.prod`, dan cabut hak di database (pakai role `pemira_migrate`):
+  ```sql
+  REVOKE EXECUTE ON FUNCTION reset_pemilihan(BIGINT) FROM pemira_app;
+  ```
+
+### `GET /api/riwayat` (panitia, pengawas)
+```json
+{ "putaran": [ { "id": 1, "direset_at": "2026-12-16T09:00:00Z", "direset_oleh": "panitia", "dibuka_at": "...", "ditutup_at": "...",
+  "total_pemilih": 10, "sudah_memilih": 4, "total_suara": 4,
+  "hasil": [ { "nomor_urut": 1, "nama_ketua": "Andi Pratama", "nama_wakil": "Budi Santoso", "jumlah": 3 } ] } ] }
+```
+Terbaru dulu, maksimal 50 putaran. Pengawas bisa melihat semua putaran yang pernah direset.
 
 ### `POST /api/panitia/kandidat` · `PUT /api/panitia/kandidat/:id` (panitia, hanya `draft`)
 > **Dibuang atas keputusan tim:** CRUD kandidat (POST/PUT/DELETE) tidak dibuat. Kandidat diisi lewat `migrate seed`.
@@ -280,7 +316,7 @@ Backend menulis **satu objek JSON per baris ke stdout**. Docker menyimpannya, la
 | `login_sukses` | INFO | pemilih lulus password; admin lulus MFA | `username` |
 | `mfa_gagal` | WARN | kode TOTP salah | `username`, `percobaan_ke` |
 | `akses_ditolak` | WARN | 403 role salah, atau 401 `PERLU_MFA` | `butuh_role` (array) |
-| `aksi_panitia` | INFO | buka, tutup, CRUD kandidat, export | `aksi`, `target_id` (opsional), `jumlah_baris` (export) |
+| `aksi_panitia` | INFO | buka, tutup, reset, CRUD kandidat, export | `aksi`, `target_id` (opsional), `jumlah_baris` (export), `putaran_arsip` (reset) |
 | `suara_masuk` | INFO | transaksi suara berhasil commit | **tidak ada** kandidat maupun kode tanda terima |
 
 Contoh:

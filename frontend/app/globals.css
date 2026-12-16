@@ -170,6 +170,19 @@ button:disabled { cursor: not-allowed; }
 .mj-batang { height: 22px; background: var(--ungu); }
 .mj table + p { margin-top: 10px; }
 .mj-dialog { width: min(440px, calc(100% - 28px)); margin: auto; padding: 22px; border: 0; border-top: 12px solid var(--merah); background: var(--kertas); color: var(--tinta); }
+/* Kerangka saat memuat: muncul setelah jeda singkat (muatan cepat tidak berkedip), lalu berdenyut pelan. */
+.mj-kerangka { opacity: 0; animation: mj-muncul 0.4s ease-out 0.25s forwards; }
+.mj-bayang { display: block; height: 16px; margin-top: 14px; border-radius: 2px; background: var(--garis); opacity: 0.45; animation: mj-denyut 1.6s ease-in-out infinite alternate; }
+.mj-bayang.judul { width: 40%; height: 30px; margin-top: 0; }
+.mj-bayang:nth-child(3) { width: 85%; }
+.mj-bayang:nth-child(4) { width: 60%; }
+@keyframes mj-muncul { to { opacity: 1; } }
+@keyframes mj-denyut { to { opacity: 0.2; } }
+.mj-dialog label { display: block; margin-top: 14px; font-weight: 700; }
+.mj-dialog input { display: block; width: 100%; height: 44px; margin-top: 4px; padding: 0 10px; border: 2px solid var(--tinta); border-radius: 3px; background: var(--kertas); font-size: 1.2rem; letter-spacing: 0.04em; }
+.mj-dialog .error { margin-top: 14px; }
+.mj-catatan { margin-top: 6px; font-size: 0.95rem; }
+.mj-perolehan { display: block; }
 .mj-dialog::backdrop { background: rgb(36 23 16 / 0.75); }
 .mj-dialog h2 { margin-bottom: 10px; }
 

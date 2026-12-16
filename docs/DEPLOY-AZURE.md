@@ -203,6 +203,14 @@ Rollback memakai `TAG` di `.env.prod`:
 2. Jalankan `pull` lalu `up -d` seperti di atas.
 3. Naikkan lagi ke versi baru setelah masalahnya diperbaiki.
 
+### Update yang membawa migrasi `0006` (fitur reset voting)
+
+1. Di vm-data, cadangkan dulu: `sudo -u postgres pg_dump -Fc pemira > /var/backups/pemira/pemira-sebelum-0006.dump`.
+2. Ganti `TAG`, jalankan `migrate` (tanpa `seed`), lalu `up -d` seperti di atas.
+3. Supaya tombol muncul, tambahkan `IZINKAN_RESET=true` di `.env.prod` dan pastikan `docker-compose.prod.yml` di server sudah memuat baris `IZINKAN_RESET` (salin dari repo). Lalu `up -d` lagi.
+4. Cek: masuk sebagai panitia, tutup voting, tombol "Reset voting" muncul. Log backend menulis `fitur reset voting` dengan `izinkan_reset=true` saat start.
+5. Rollback ke versi sebelum `0006` aman: versi lama tidak memakai tabel dan fungsi baru.
+
 **Perhatian:** rollback hanya mengembalikan kode. Kalau versi baru sudah menjalankan migrasi yang tidak kompatibel, versi lama bisa gagal. Cek catatan rilis sebelum rollback.
 
 ---

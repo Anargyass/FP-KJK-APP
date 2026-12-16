@@ -13,6 +13,8 @@ pub struct Config {
     pub log_level: String,
     /// Status pemilihan awal saat seed: `draft` atau `dibuka`.
     pub seed_status: String,
+    /// Panitia boleh mereset voting yang sudah ditutup (simulasi berulang). Bawaan: mati.
+    pub izinkan_reset: bool,
 }
 
 /// `Debug` ditulis manual supaya rahasia tidak pernah ikut tercetak.
@@ -23,6 +25,7 @@ impl fmt::Debug for Config {
             .field("totp_enc_key", &"[rahasia]")
             .field("port", &self.port)
             .field("cookie_secure", &self.cookie_secure)
+            .field("izinkan_reset", &self.izinkan_reset)
             .finish_non_exhaustive()
     }
 }
@@ -61,6 +64,11 @@ impl Config {
             Some("true") => true,
             Some(_) => return Err("COOKIE_SECURE harus true atau false".into()),
         };
+        let izinkan_reset = match get("IZINKAN_RESET").as_deref() {
+            None | Some("false") => false,
+            Some("true") => true,
+            Some(_) => return Err("IZINKAN_RESET harus true atau false".into()),
+        };
         let seed_status = get("SEED_STATUS").unwrap_or_else(|| "draft".into());
         if seed_status != "draft" && seed_status != "dibuka" {
             return Err("SEED_STATUS harus draft atau dibuka".into());
@@ -74,6 +82,7 @@ impl Config {
             port: port(get("PORT"))?,
             log_level: get("LOG_LEVEL").unwrap_or_else(|| "info".into()),
             seed_status,
+            izinkan_reset,
         })
     }
 }
@@ -95,7 +104,9 @@ mod tests {
     #[test]
     fn nilai_bawaan() {
         let c = load(&[DB, ("TOTP_ENC_KEY", KUNCI)]).unwrap();
-        assert_eq!((c.port, c.cookie_secure), (8080, false));
+        assert_eq!((c.port, c.cookie_secure, c.izinkan_reset), (8080, false, false));
+        let nyala = load(&[DB, ("TOTP_ENC_KEY", KUNCI), ("IZINKAN_RESET", "true")]).unwrap();
+        assert!(nyala.izinkan_reset);
         assert_eq!(
             (c.seed_status.as_str(), c.totp_issuer.as_str()),
             ("draft", "Pemira")
@@ -120,6 +131,7 @@ mod tests {
             ("PORT", "abc"),
             ("PORT", "0"),
             ("COOKIE_SECURE", "ya"),
+            ("IZINKAN_RESET", "ya"),
             ("SEED_STATUS", "ditutup"),
         ] {
             assert!(load(&[DB, k, salah]).is_err(), "{salah:?}");

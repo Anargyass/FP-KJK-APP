@@ -61,7 +61,10 @@ async fn serve(config: Config) -> Result<(), String> {
         .map_err(|error| format!("gagal membuka port {}: {error}", config.port))?;
     tracing::info!(port = config.port, "server siap");
 
-    let app = app(AppState::new(db, config.cookie_secure, config.totp_enc_key));
+    let mut state = AppState::new(db, config.cookie_secure, config.totp_enc_key);
+    state.izinkan_reset = config.izinkan_reset;
+    tracing::info!(izinkan_reset = state.izinkan_reset, "fitur reset voting");
+    let app = app(state);
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

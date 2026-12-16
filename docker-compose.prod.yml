@@ -87,6 +87,8 @@ services:
       # Produksi sudah HTTPS, jadi true (cookie hanya dikirim lewat HTTPS).
       # Isi false hanya bila menjalankan tanpa HTTPS, karena true lewat http membuat login gagal.
       COOKIE_SECURE: ${COOKIE_SECURE:?isi COOKIE_SECURE di .env.prod (true untuk produksi HTTPS)}
+      # Tombol reset voting untuk simulasi. Bawaan mati; pemilihan sungguhan biarkan false.
+      IZINKAN_RESET: ${IZINKAN_RESET:-false}
       # Role aplikasi (hak minimal), bukan role migrasi atau superuser.
       DATABASE_URL: postgres://pemira_app:${DB_APP_PASSWORD:?isi DB_APP_PASSWORD di .env.prod}@${DB_HOST:-10.10.2.4}:5432/${DB_NAME:-pemira}
       PORT: "8080"

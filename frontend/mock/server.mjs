@@ -30,6 +30,7 @@ const KODE_MFA = "123456"; // pengganti TOTP, hanya di mock
 const suara = new Map([[1, 3], [2, 1], [3, 0]]); // jumlah contoh per kandidat
 let sudahMemilih = 4; // dari total 10 pemilih contoh
 let exportTerakhir = 0;
+const riwayat = []; // arsip putaran yang direset, terbaru dulu
 const HURUF = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const kodeBaru = () =>
   Array.from(randomBytes(12), (b, i) => (i && i % 4 === 0 ? "-" : "") + HURUF[b % HURUF.length]).join("");
@@ -141,7 +142,9 @@ createServer(async (req, res) => {
   if (rute === "GET /api/partisipasi" || rute === "GET /api/hasil") {
     if (s.user.role === "pemilih") return tolak();
     if (url.pathname === "/api/partisipasi") {
-      return kirim(res, 200, { status: pemilihan.status, total_pemilih: 10, sudah_memilih: sudahMemilih, persen: sudahMemilih * 10 });
+      return kirim(res, 200, {
+        status: pemilihan.status, total_pemilih: 10, sudah_memilih: sudahMemilih, persen: sudahMemilih * 10, reset_aktif: true,
+      });
     }
     if (pemilihan.status !== "ditutup") return gagal(res, 409, "STATUS_TIDAK_SESUAI", "Hasil belum tersedia");
     return kirim(res, 200, {
@@ -152,8 +155,34 @@ createServer(async (req, res) => {
       })),
     });
   }
+  if (rute === "GET /api/riwayat") {
+    if (s.user.role === "pemilih") return tolak();
+    return kirim(res, 200, { putaran: riwayat });
+  }
   if (url.pathname.startsWith("/api/panitia/")) {
     if (s.user.role !== "panitia") return tolak();
+    if (rute === "POST /api/panitia/pemilihan/reset") {
+      if (!/^[0-9]{6}$/.test(body.kode ?? "") || body.konfirmasi !== "RESET") {
+        return gagal(res, 400, "VALIDASI", "Ketik RESET dengan huruf besar");
+      }
+      if (pemilihan.status !== "ditutup") return gagal(res, 409, "STATUS_TIDAK_SESUAI", "Reset hanya bisa setelah voting ditutup");
+      if (body.kode !== KODE_MFA) return gagal(res, 403, "MFA_GAGAL", "Kode MFA salah atau sudah dipakai. Tunggu kode berikutnya");
+      const id = riwayat.length + 1;
+      riwayat.unshift({
+        id, direset_at: new Date().toISOString(), direset_oleh: s.user.username,
+        dibuka_at: pemilihan.dibuka_at, ditutup_at: pemilihan.ditutup_at,
+        total_pemilih: 10, sudah_memilih: sudahMemilih,
+        total_suara: [...suara.values()].reduce((a, b) => a + b, 0),
+        hasil: kandidat.map((k) => ({ nomor_urut: k.nomor_urut, nama_ketua: k.nama_ketua, nama_wakil: k.nama_wakil, jumlah: suara.get(k.id) })),
+      });
+      for (const k of kandidat) suara.set(k.id, 0);
+      for (const u of users) u.sudah_memilih = false;
+      sudahMemilih = 0;
+      tandaTerima.clear();
+      for (const [t, x] of sesi) if (x.user.role === "pemilih") sesi.delete(t);
+      Object.assign(pemilihan, { status: "draft", dibuka_at: null, ditutup_at: null });
+      return kirim(res, 200, { status: "draft", putaran_arsip: id });
+    }
     if (rute === "POST /api/panitia/pemilihan/buka") {
       if (pemilihan.status !== "draft") return gagal(res, 409, "STATUS_TIDAK_SESUAI", "Voting tidak sedang dibuka");
       pemilihan.status = "dibuka";

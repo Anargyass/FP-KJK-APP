@@ -1,27 +1,41 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorAlert } from "@/components/ErrorAlert";
-import { MejaShell, Menu } from "@/components/MejaShell";
+import { Kerangka, MejaKerangka, MejaShell, Menu } from "@/components/MejaShell";
 import { Partisipasi } from "@/components/Partisipasi";
 import { api } from "@/lib/api";
+import { ambil, simpan } from "@/lib/ingatan";
 import { nomorDua } from "@/lib/surat";
-import type { Hasil as DataHasil, Partisipasi as DataPartisipasi } from "@/lib/types";
+import type { Hasil as DataHasil, Partisipasi as DataPartisipasi, Riwayat } from "@/lib/types";
 import { ADMIN, useGagal, useSesi } from "@/lib/useSesi";
+
+type DataHalaman = { partisipasi: DataPartisipasi; hasil: DataHasil | null; riwayat: Riwayat["putaran"] };
+const KUNCI_HASIL = "hasil";
+
+function waktu(iso: string) {
+  return new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+}
 
 export default function Hasil() {
   const { me, pemilihan, error, muatUlang, keluar } = useSesi(ADMIN);
   const gagal = useGagal();
-  const [data, setData] = useState<{ partisipasi: DataPartisipasi; hasil: DataHasil | null } | null>(null);
+  // Data terakhir langsung tampil saat kembali ke menu ini, lalu diperbarui di belakang.
+  const [data, setData] = useState<DataHalaman | null>(() => ambil<DataHalaman>(KUNCI_HASIL));
   const [pesan, setPesan] = useState("");
   const [bagian, setBagian] = useState("#partisipasi"); // menu pengawas yang sedang aktif
 
   const muat = useCallback(async () => {
     setPesan("");
     try {
-      const partisipasi = await api<DataPartisipasi>("/partisipasi");
+      const [partisipasi, riwayat] = await Promise.all([
+        api<DataPartisipasi>("/partisipasi"),
+        api<Riwayat>("/riwayat"),
+      ]);
       // Angka per pasangan hanya diminta setelah voting ditutup (KONTRAK A5).
       const hasil = partisipasi.status === "ditutup" ? await api<DataHasil>("/hasil") : null;
-      setData({ partisipasi, hasil });
+      const baru = { partisipasi, hasil, riwayat: riwayat.putaran };
+      simpan(KUNCI_HASIL, baru);
+      setData(baru);
     } catch (e) {
       setPesan(gagal(e));
     }
@@ -38,13 +52,7 @@ export default function Hasil() {
     return () => removeEventListener("hashchange", baca);
   }, []);
 
-  if (!me || !pemilihan) {
-    return (
-      <main className="tunggu">
-        {error ? <ErrorAlert pesan={error} onCobaLagi={muatUlang} /> : <p>Memuat...</p>}
-      </main>
-    );
-  }
+  if (!me || !pemilihan) return <MejaKerangka error={error} onCobaLagi={muatUlang} />;
 
   const menu: Menu[] =
     me.role === "panitia"
@@ -55,6 +63,7 @@ export default function Hasil() {
       : [
           { href: "#partisipasi", teks: "Partisipasi", aktif: bagian === "#partisipasi" },
           { href: "#hasil", teks: "Hasil", aktif: bagian === "#hasil" },
+          { href: "#riwayat", teks: "Riwayat", aktif: bagian === "#riwayat" },
         ];
   const hasil = data?.hasil;
   const terbanyak = Math.max(1, ...(hasil?.hasil.map((h) => h.jumlah) ?? []));
@@ -65,7 +74,7 @@ export default function Hasil() {
       {pesan && <ErrorAlert pesan={pesan} onCobaLagi={muat} />}
 
       {!data ? (
-        !pesan && <p className="mj-lembar">Menghitung hasil...</p>
+        !pesan && <Kerangka baris={4} />
       ) : (
         <>
           <section className="mj-lembar" id="partisipasi">
@@ -110,6 +119,46 @@ export default function Hasil() {
                 </table>
                 <p>Total suara: {hasil.total_suara}</p>
               </>
+            )}
+          </section>
+
+          <section className="mj-lembar" id="riwayat">
+            <h2>Riwayat putaran</h2>
+            {data.riwayat.length === 0 ? (
+              <p>Belum ada putaran yang direset.</p>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Putaran</th>
+                    <th>Direset</th>
+                    <th>Partisipasi</th>
+                    <th>Perolehan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.riwayat.map((p) => (
+                    <tr key={p.id}>
+                      <td className="mj-no">{p.id}</td>
+                      <td data-l="Direset">
+                        {waktu(p.direset_at)} oleh {p.direset_oleh}
+                      </td>
+                      <td data-l="Partisipasi">
+                        {p.sudah_memilih} dari {p.total_pemilih} pemilih, {p.total_suara} suara
+                      </td>
+                      <td data-l="Perolehan">
+                        {p.hasil.length === 0
+                          ? "Tidak ada pasangan"
+                          : p.hasil.map((h) => (
+                              <span key={h.nomor_urut} className="mj-perolehan">
+                                {nomorDua(h.nomor_urut)} {h.nama_ketua} &amp; {h.nama_wakil}: {h.jumlah}
+                              </span>
+                            ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </section>
         </>

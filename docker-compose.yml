@@ -70,6 +70,7 @@ services:
       TOTP_ISSUER: ${TOTP_ISSUER}
       TOTP_ENC_KEY: ${TOTP_ENC_KEY}
       COOKIE_SECURE: ${COOKIE_SECURE}
+      IZINKAN_RESET: ${IZINKAN_RESET:-false}
       # Backend memakai role aplikasi (hak minimal), bukan role superuser.
       DATABASE_URL: postgres://${DB_APP_USER}:${DB_APP_PASSWORD}@db:5432/${POSTGRES_DB}
       PORT: "8080"
