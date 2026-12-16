@@ -111,6 +111,7 @@ Seed membuat 12 akun dan 2 pasangan kandidat. **Password tidak disimpan di repo*
 | [deploy/azure/PANDUAN-AZURE.md](deploy/azure/PANDUAN-AZURE.md) | Panduan membuat VNet, NSG, dan VM di Azure |
 | [docs/HARDENING.md](docs/HARDENING.md) | Hardening SSH, auditd, firewall, fail2ban, backup, TLS database, bukti uji |
 | [tools/totp.mjs](tools/totp.mjs) | Pembuat kode MFA untuk demo |
+| [Keamanan Database](docs/database/README.md) | Instalasi PostgreSQL, hardening, matriks hak akses, verifikasi permission, dan bukti pengujian Data Grab |
 
 ## Catatan teknis
 
