@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard SOC Pemira</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/gaya.css">
+<script src="/app.js" type="module"></script>
+</head>
+<body>
+<div class="atas">
+  <b>SOC Pemira</b>
+  <button type="button" id="tombol-menu" aria-label="Menu" aria-expanded="false" aria-controls="sisi">☰</button>
+</div>
+<div class="rangka">
+  <aside class="sisi" id="sisi">
+    <div class="merek"><b>SOC Pemira</b>Pengawasan bilik suara</div>
+    <nav aria-label="Bagian dashboard">
+      <a href="#ringkasan" aria-current="true">Ringkasan</a>
+      <a href="#vm">Status VM</a>
+      <a href="#login">Login</a>
+      <a href="#waf">WAF</a>
+      <a href="#suara">Suara masuk</a>
+      <a href="#keamanan">Kejadian keamanan</a>
+      <a href="#syslog">SSH, sudo, audit</a>
+    </nav>
+    <p class="sumber">Sumber data<b id="sumber">law-pemira</b>Waktu dalam WIB</p>
+  </aside>
+
+  <main class="lembar">
+    <header class="kop" id="ringkasan">
+      <h1>Keamanan Pemira BEM 2026</h1>
+      <div class="kendali">
+        <fieldset>
+          <legend class="senyap">Rentang waktu</legend>
+          <label><input type="radio" name="rentang" value="1h"><span>1 jam</span></label>
+          <label><input type="radio" name="rentang" value="24h"><span>24 jam</span></label>
+          <label><input type="radio" name="rentang" value="7d"><span>7 hari</span></label>
+        </fieldset>
+        <label class="otomatis"><input type="checkbox" id="otomatis" checked> Segarkan tiap 30 detik</label>
+        <span id="diperbarui" role="status">Memuat data...</span>
+      </div>
+    </header>
+    <p class="demo" id="demo" hidden>Mode demo. Semua angka dan baris di halaman ini adalah data contoh.</p>
+
+    <dl class="rekap">
+      <div><dt>VM online</dt><dd id="angka-vm">...</dd></div>
+      <div><dt>Login gagal</dt><dd id="angka-login" class="merah">...</dd></div>
+      <div><dt>Blokir WAF</dt><dd id="angka-waf" class="merah">...</dd></div>
+      <div><dt>Suara masuk</dt><dd id="angka-suara" class="ungu">...</dd></div>
+    </dl>
+
+    <section id="vm"><h2>Status VM</h2><div class="isi" data-panel="vm"></div></section>
+    <div class="berdua">
+      <section id="login"><h2>Login gagal dan sukses</h2><div class="isi grafik" data-panel="login"></div></section>
+      <section id="waf"><h2>Blokir WAF dan rate limit</h2><div class="isi grafik" data-panel="waf"></div></section>
+    </div>
+    <section id="suara"><h2>Suara masuk per jam</h2><div class="isi grafik" data-panel="suara"></div></section>
+    <section id="keamanan"><h2>Kejadian keamanan terbaru</h2><div class="isi" data-panel="keamanan"></div></section>
+    <section id="syslog"><h2>SSH, sudo, dan audit</h2><div class="isi" data-panel="syslog"></div></section>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "name": "pemira-soc-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dashboard SOC lokal Pemira, membaca Log Analytics law-pemira",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "demo": "node server.mjs --demo",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@azure/identity": "4.14.1"
+  }
+}
