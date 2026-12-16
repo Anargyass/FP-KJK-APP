@@ -55,3 +55,46 @@ export function MejaShell({ namaPemilihan, nama, role, menu, onKeluar, children 
     </div>
   );
 }
+
+/** Garis abu-abu pengganti isi yang sedang dimuat. Muncul pelan, bukan berkedip. */
+export function Kerangka({ baris = 3 }: { baris?: number }) {
+  return (
+    <section className="mj-lembar mj-kerangka" aria-busy="true" aria-label="Sedang memuat">
+      <span className="mj-bayang judul" />
+      {Array.from({ length: baris }, (_, i) => (
+        <span key={i} className="mj-bayang" />
+      ))}
+    </section>
+  );
+}
+
+/**
+ * Kerangka meja saat sesi belum diketahui (hanya saat halaman pertama kali dibuka).
+ * Tata letak sama dengan MejaShell, jadi layar tidak berganti penuh saat data datang.
+ */
+export function MejaKerangka({ error, onCobaLagi }: { error: string; onCobaLagi: () => void }) {
+  return (
+    <div className="mj">
+      <header className="mj-atas">
+        <b>Meja</b>
+      </header>
+      <aside className="mj-sisi" aria-hidden="true">
+        <div className="mj-merek">
+          <b>Meja</b>
+        </div>
+      </aside>
+      <main className="mj-isi">
+        {error ? (
+          <div className="error" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={onCobaLagi}>
+              Coba lagi
+            </button>
+          </div>
+        ) : (
+          <Kerangka />
+        )}
+      </main>
+    </div>
+  );
+}

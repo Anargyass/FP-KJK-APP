@@ -44,6 +44,26 @@ export type Partisipasi = {
   total_pemilih: number;
   sudah_memilih: number;
   persen: number;
+  /** Server mengizinkan panitia mereset voting yang sudah ditutup (IZINKAN_RESET). */
+  reset_aktif: boolean;
+};
+
+/** POST /api/panitia/pemilihan/reset */
+export type ResetRespons = { status: "draft"; putaran_arsip: number };
+
+/** GET /api/riwayat: arsip putaran yang sudah direset, terbaru dulu. */
+export type Riwayat = {
+  putaran: {
+    id: number;
+    direset_at: string;
+    direset_oleh: string;
+    dibuka_at: string | null;
+    ditutup_at: string | null;
+    total_pemilih: number;
+    sudah_memilih: number;
+    total_suara: number;
+    hasil: { nomor_urut: number; nama_ketua: string; nama_wakil: string; jumlah: number }[];
+  }[];
 };
 
 /** GET /api/hasil (hanya saat ditutup) */

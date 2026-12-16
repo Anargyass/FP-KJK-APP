@@ -40,6 +40,10 @@ pub struct AppState {
     pub batas_login: Arc<batas::Batas>,
     /// Kode TOTP yang sudah dipakai.
     pub totp_terpakai: Arc<auth::mfa::Terpakai>,
+    /// Reset voting: 5 percobaan per 5 menit per panitia.
+    pub batas_reset: Arc<batas::Batas>,
+    /// Saklar fitur reset voting (`IZINKAN_RESET`). Bawaan mati.
+    pub izinkan_reset: bool,
 }
 
 impl AppState {
@@ -56,6 +60,8 @@ impl AppState {
             batas_export: Arc::new(batas::Batas::new(1, Duration::from_secs(60))),
             batas_login: Arc::new(batas::Batas::new(5, Duration::from_secs(60))),
             totp_terpakai: Arc::default(),
+            batas_reset: Arc::new(batas::Batas::new(5, Duration::from_secs(300))),
+            izinkan_reset: false,
         }
     }
 }
@@ -79,6 +85,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/hasil", get(routes::laporan::hasil))
         .route("/api/panitia/pemilihan/buka", post(routes::panitia::buka))
         .route("/api/panitia/pemilihan/tutup", post(routes::panitia::tutup))
+        .route("/api/panitia/pemilihan/reset", post(routes::panitia::reset))
+        .route("/api/riwayat", get(routes::laporan::riwayat))
         .route("/api/panitia/export", get(routes::panitia::export))
         .fallback(tidak_ada)
         .method_not_allowed_fallback(tidak_ada)

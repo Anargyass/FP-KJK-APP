@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, pesanError } from "./api";
+import { ambil, lupakanSemua, simpan } from "./ingatan";
 import { tujuanSesi } from "./rute";
 import { KUNCI_KODE } from "./surat";
 import type { Me, Pemilihan, Role } from "./types";
@@ -11,13 +12,22 @@ export const PEMILIH = ["pemilih"] as const;
 export const PANITIA = ["panitia"] as const;
 export const ADMIN = ["panitia", "pengawas"] as const;
 
+type DataSesi = { me: Me; pemilihan: Pemilihan };
+const KUNCI_SESI = "sesi";
+
+/** Sesi habis: lupakan semua data di memori, lalu ke halaman masuk. */
+function sesiHabis(router: ReturnType<typeof useRouter>, e: ApiError, tujuan: string) {
+  lupakanSemua();
+  router.replace(e.kode === "PERLU_MFA" ? "/mfa" : tujuan);
+}
+
 /** Error dari halaman panel: sesi mati → pindah halaman, selain itu kembalikan pesannya. */
 export function useGagal() {
   const router = useRouter();
   return useCallback(
     (e: unknown): string => {
       if (e instanceof ApiError && e.status === 401) {
-        router.replace(e.kode === "PERLU_MFA" ? "/mfa" : "/login?sesi=habis");
+        sesiHabis(router, e, "/login?sesi=habis");
         return "";
       }
       return pesanError(e);
@@ -29,10 +39,17 @@ export function useGagal() {
 /**
  * Dipakai tiap halaman yang butuh login: ambil "siapa aku" dan data pemilihan.
  * Belum login → /login. Role tidak cocok → halaman role itu sendiri.
+ *
+ * Saat pindah menu, data sesi terakhir langsung dipakai (kerangka halaman tidak
+ * hilang), lalu dicek ulang ke server di belakang. Hak akses tetap diputuskan
+ * backend di setiap request.
  */
 export function useSesi(boleh: readonly Role[]) {
   const router = useRouter();
-  const [data, setData] = useState<{ me: Me; pemilihan: Pemilihan } | null>(null);
+  const [data, setData] = useState<DataSesi | null>(() => {
+    const lama = ambil<DataSesi>(KUNCI_SESI);
+    return lama && boleh.includes(lama.me.role) ? lama : null;
+  });
   const [error, setError] = useState("");
 
   const muat = useCallback(async () => {
@@ -41,10 +58,12 @@ export function useSesi(boleh: readonly Role[]) {
       const me = await api<Me>("/auth/me");
       if (!boleh.includes(me.role)) return router.replace(tujuanSesi(me));
       const pemilihan = await api<Pemilihan>("/pemilihan");
+      simpan(KUNCI_SESI, { me, pemilihan });
       setData({ me, pemilihan });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        router.replace(e.kode === "PERLU_MFA" ? "/mfa" : "/login");
+        setData(null);
+        sesiHabis(router, e, "/login");
       } else {
         setError(pesanError(e));
       }
@@ -57,6 +76,7 @@ export function useSesi(boleh: readonly Role[]) {
 
   async function keluar() {
     sessionStorage.removeItem(KUNCI_KODE);
+    lupakanSemua();
     try {
       await api("/auth/logout", {});
       router.replace("/login");

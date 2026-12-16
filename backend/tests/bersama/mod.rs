@@ -39,7 +39,8 @@ pub async fn siapkan(status: &str) -> Siap {
     let owner = konek("TEST_MIGRATE_URL").await;
     MIGRASI.run(&owner).await.unwrap();
     sqlx::query(
-        "TRUNCATE users, sessions, candidates, ballots, tanda_terima, pemilihan RESTART IDENTITY",
+        "TRUNCATE users, sessions, candidates, ballots, tanda_terima, pemilihan, riwayat_putaran \
+         RESTART IDENTITY",
     )
     .execute(&owner)
     .await
@@ -77,6 +78,13 @@ impl Jawaban {
 
 pub fn aplikasi(s: &Siap, cookie_secure: bool) -> Router {
     pemira_backend::app(AppState::new(s.app.clone(), cookie_secure, KUNCI))
+}
+
+/// Sama dengan `aplikasi`, dengan fitur reset voting dinyalakan (`IZINKAN_RESET=true`).
+pub fn aplikasi_reset(s: &Siap) -> Router {
+    let mut state = AppState::new(s.app.clone(), false, KUNCI);
+    state.izinkan_reset = true;
+    pemira_backend::app(state)
 }
 
 /// Kirim satu request. `body` selain `None` otomatis berlabel JSON.

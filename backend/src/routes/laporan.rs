@@ -40,7 +40,56 @@ pub async fn partisipasi(
         "total_pemilih": total,
         "sudah_memilih": sudah,
         "persen": persen,
+        // Supaya panel tahu tombol reset perlu ditampilkan atau tidak.
+        "reset_aktif": state.izinkan_reset,
     })))
+}
+
+/// Arsip putaran yang sudah direset (migrasi 0006), terbaru dulu. Panitia dan
+/// pengawas sama-sama melihat, jadi reset tidak bisa disembunyikan dari pengawas.
+pub async fn riwayat(
+    State(state): State<AppState>,
+    sesi: Sesi,
+    info: Info,
+) -> Result<Json<Value>, AppError> {
+    wajib_role(&sesi, info, &[PANITIA, PENGAWAS])?;
+    type Baris = (
+        i64,
+        DateTime<Utc>,
+        String,
+        Option<DateTime<Utc>>,
+        Option<DateTime<Utc>>,
+        i32,
+        i32,
+        i32,
+        String,
+    );
+    // `hasil::text` lalu diurai di sini: fitur JSON sqlx tidak dipasang.
+    let baris: Vec<Baris> = sqlx::query_as(
+        "SELECT id, direset_at, direset_oleh, dibuka_at, ditutup_at, \
+                total_pemilih, sudah_memilih, total_suara, hasil::text \
+         FROM riwayat_putaran ORDER BY id DESC LIMIT 50",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    let iso = |t: Option<DateTime<Utc>>| t.map(|t| t.to_rfc3339_opts(SecondsFormat::Secs, true));
+    let putaran: Vec<Value> = baris
+        .into_iter()
+        .map(|(id, direset, oleh, dibuka, ditutup, total, sudah, suara, hasil)| {
+            json!({
+                "id": id,
+                "direset_at": iso(Some(direset)),
+                "direset_oleh": oleh,
+                "dibuka_at": iso(dibuka),
+                "ditutup_at": iso(ditutup),
+                "total_pemilih": total,
+                "sudah_memilih": sudah,
+                "total_suara": suara,
+                "hasil": serde_json::from_str::<Value>(&hasil).unwrap_or(Value::Array(vec![])),
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "putaran": putaran })))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
