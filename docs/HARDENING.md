@@ -109,6 +109,8 @@ Selain SSH dan `auditd`, penguatan berikut sudah diterapkan dan diverifikasi di 
 
 ## Lapis akhir: container, TLS database terverifikasi, pemindai dependensi
 
+**Status:** sudah diterapkan di produksi pada 17 Desember 2026 (lihat bukti deploy di bawah).
+
 | Area | File | Isi |
 |---|---|---|
 | Hardening container | `docker-compose.prod.yml` | `frontend`, `backend`, `migrate`: `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, `pids_limit: 200`, `/tmp` di `tmpfs` dengan `noexec,nosuid,nodev`. `proxy` cukup `no-new-privileges` karena menulis config dan log. |
@@ -126,6 +128,38 @@ Selain SSH dan `auditd`, penguatan berikut sudah diterapkan dan diverifikasi di 
 Rollback: hapus baris `DB_SSL` lalu `up -d` lagi (kembali ke `sslmode=prefer`).
 
 Uji lokal (stack terpisah, Postgres 16 dengan sertifikat uji): `migrate` selesai dengan CA benar; dengan CA palsu gagal `invalid peer certificate: UnknownIssuer`; `pg_stat_ssl` menunjukkan `pemira_app | t | TLSv1.3`; tulis ke `/usr/local/bin` dan `/app` ditolak `Read-only file system`; program yang disalin ke `/tmp` ditolak `Permission denied`; frontend menjawab `200` untuk `/login`.
+
+### Bukti deploy produksi, 17 Desember 2026
+
+Diterapkan setelah PR #17 di-merge. Image aplikasi tetap `sha-d7a6f05` (tanpa migrasi). Akses SSH dibuka sementara di NSG `vm-dmz` khusus satu IP, lalu ditutup lagi setelah selesai (uji ulang: `Connection timed out`).
+
+| # | Langkah | VM | Bukti |
+|---|---|---|---|
+| 1 | Backup database | `vm-data` | `/var/backups/pemira/pemira-sebelum-tls-verify-20261217-0706.dump` (`-rw-------` `root`, `pg_restore -l` membaca 8 tabel data) |
+| 2 | Kondisi awal TLS | `vm-data` | `ssl = on` tetapi memakai sertifikat bawaan Ubuntu (`ssl-cert-snakeoil.pem`), jadi backend belum bisa memeriksa identitas server |
+| 3 | `setup-db-tls.sh` | `vm-data` | Hash skrip di server sama dengan `main`; `openssl verify`: `server.crt: OK`; `ssl_cert_file = /etc/postgresql/16/main/tls/server.crt`; log PostgreSQL bersih setelah reload. CA `pemira-db-ca` berlaku sampai 21 Maret 2029 |
+| 4 | Kunci CA dipindah | `vm-data` | `ca.key` disalin ke penyimpanan offline pemegang deploy (dicek cocok dengan `ca.crt`), lalu dihapus dari server dengan `shred -u` |
+| 5 | Backup konfigurasi | `vm-dmz` | `docker-compose.prod.yml.bak-tls-20261217-1406` dan `.env.prod.bak-tls-20261217-1406` |
+| 6 | Pasang compose baru, CA, `DB_SSL` | `vm-dmz` | `docker compose config -q` valid; `certs/db-ca.crt` izin `644` |
+| 7 | `up -d` | `vm-dmz` | Ketiga container hidup, `backend` dan `proxy` `healthy` dalam hitungan detik |
+
+**Verifikasi setelah deploy:**
+
+| Uji | Hasil |
+|---|---|
+| `GET /health` (publik) | `{"db":"ok","status":"ok"}` |
+| `GET /login` | `200` |
+| `GET /api/kandidat` tanpa sesi | `401` (sesuai harapan) |
+| `DATABASE_URL` di container `backend` (sandi disamarkan) | `...@10.10.2.4:5432/pemira?sslmode=verify-full&sslrootcert=/certs/db-ca.crt` |
+| `pg_stat_ssl` di `vm-data` | `pemira_app \| t \| TLSv1.3 \| 10.10.1.4` |
+| `docker inspect pemira-backend-1` | `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `no-new-privileges:true`, `PidsLimit=200`, `User=10001` |
+| `docker inspect pemira-frontend-1` | `ReadonlyRootfs=true`, `CapDrop=[ALL]`, `no-new-privileges:true`, `PidsLimit=200`, `User=node` |
+| `docker inspect pemira-proxy-1` | `no-new-privileges:true` (tanpa read-only, sesuai rancangan) |
+| `touch /usr/local/bin/x` di `backend` | `Read-only file system` |
+| Dependabot (GitHub Settings) | Dependabot alerts, malware alerts, dan security updates `On` |
+| Workflow `audit-keamanan` di PR #17 | `success` |
+
+Rollback bila perlu: kembalikan kedua berkas `.bak-tls-20261217-1406` lalu `up -d`.
 
 ---
 
