@@ -25,11 +25,25 @@ x-log: &log
     max-size: "10m"
     max-file: "3"
 
+# Hardening container (lapis terakhir bila aplikasi kebobolan):
+#   read_only          : file sistem container tidak bisa ditulis (tidak bisa menaruh program)
+#   cap_drop ALL       : cabut semua hak khusus Linux (capability) yang tidak dipakai
+#   no-new-privileges  : proses tidak bisa naik hak (mis. lewat program setuid)
+#   pids_limit         : batasi jumlah proses supaya VM tidak bisa dibuat macet
+# Folder yang memang perlu ditulis diberi tmpfs (di RAM) dengan noexec, jadi isinya tidak bisa dijalankan.
+x-keras: &keras
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+
 services:
   proxy:
     image: owasp/modsecurity-crs@sha256:bdad4d1d1c2b25da84e35f2896d84dc178095a49e0e862e4860a51d2ff551c42
     restart: unless-stopped
     logging: *log
+    # Proxy menulis konfigurasi dan log saat start, jadi tidak read_only. Cukup larang naik hak.
+    security_opt: ["no-new-privileges:true"]
 
     ports:
       - "80:8080"
@@ -69,6 +83,11 @@ services:
     image: ghcr.io/anargyass/fp-kjk-app-frontend:${TAG:-latest}
     restart: unless-stopped
     logging: *log
+    <<: *keras
+    # Next.js menulis cache gambar/halaman ke .next/cache. uid 1000 = user node di image.
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=64m
+      - /app/.next/cache:noexec,nosuid,nodev,size=128m,uid=1000,gid=1000
     # Tidak ada env: frontend memanggil /api lewat proxy, bukan langsung ke backend.
     expose:
       - "3000"
@@ -79,6 +98,12 @@ services:
     image: ghcr.io/anargyass/fp-kjk-app-backend:${TAG:-latest}
     restart: unless-stopped
     logging: *log
+    <<: *keras
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=16m
+    # Sertifikat CA database (lihat deploy/vm-data/setup-db-tls.sh). Hanya dibaca.
+    volumes:
+      - ./certs:/certs:ro
     command: ["serve"]
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -90,7 +115,9 @@ services:
       # Tombol reset voting untuk simulasi. Bawaan mati; pemilihan sungguhan biarkan false.
       IZINKAN_RESET: ${IZINKAN_RESET:-false}
       # Role aplikasi (hak minimal), bukan role migrasi atau superuser.
-      DATABASE_URL: postgres://pemira_app:${DB_APP_PASSWORD:?isi DB_APP_PASSWORD di .env.prod}@${DB_HOST:-10.10.2.4}:5432/${DB_NAME:-pemira}
+      # DB_SSL: bawaan "sslmode=prefer" (sama seperti sebelumnya). Setelah sertifikat dipasang di vm-data,
+      # isi di .env.prod: DB_SSL=sslmode=verify-full&sslrootcert=/certs/db-ca.crt
+      DATABASE_URL: postgres://pemira_app:${DB_APP_PASSWORD:?isi DB_APP_PASSWORD di .env.prod}@${DB_HOST:-10.10.2.4}:5432/${DB_NAME:-pemira}?${DB_SSL:-sslmode=prefer}
       PORT: "8080"
     expose:
       - "8080"
@@ -111,13 +138,18 @@ services:
     profiles: ["migrasi"]
     command: ["migrate"]
     logging: *log
+    <<: *keras
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=16m
+    volumes:
+      - ./certs:/certs:ro
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TOTP_ISSUER: ${TOTP_ISSUER:-Pemira}
       TOTP_ENC_KEY: ${TOTP_ENC_KEY:?isi TOTP_ENC_KEY di .env.prod}
       SEED_STATUS: ${SEED_STATUS:-draft}
       # Role migrasi (pemilik tabel), hanya dipakai di sini.
-      DATABASE_URL: postgres://pemira_migrate:${DB_MIGRATE_PASSWORD:?isi DB_MIGRATE_PASSWORD di .env.prod}@${DB_HOST:-10.10.2.4}:5432/${DB_NAME:-pemira}
+      DATABASE_URL: postgres://pemira_migrate:${DB_MIGRATE_PASSWORD:?isi DB_MIGRATE_PASSWORD di .env.prod}@${DB_HOST:-10.10.2.4}:5432/${DB_NAME:-pemira}?${DB_SSL:-sslmode=prefer}
     networks:
       - egress
 

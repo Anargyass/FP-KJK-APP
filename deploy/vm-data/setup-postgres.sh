@@ -82,9 +82,10 @@ awk -v awal="$TAG_AWAL" -v akhir="$TAG_AKHIR" \
   '$0 == awal { skip = 1 } !skip { print } $0 == akhir { skip = 0 }' "$HBA" > "$TMP"
 cat >> "$TMP" <<EOF
 ${TAG_AWAL}
-# Hanya vm-dmz (${DMZ_IP}) yang boleh masuk ke database ${DB_NAME}, hanya dua role ini.
-host    ${DB_NAME}    pemira_app      ${DMZ_IP}/32    scram-sha-256
-host    ${DB_NAME}    pemira_migrate  ${DMZ_IP}/32    scram-sha-256
+# Hanya vm-dmz (${DMZ_IP}) yang boleh masuk ke database ${DB_NAME}, hanya dua role ini,
+# dan hanya lewat koneksi terenkripsi (hostssl). Sertifikat: setup-db-tls.sh.
+hostssl ${DB_NAME}    pemira_app      ${DMZ_IP}/32    scram-sha-256
+hostssl ${DB_NAME}    pemira_migrate  ${DMZ_IP}/32    scram-sha-256
 ${TAG_AKHIR}
 EOF
 cat "$TMP" > "$HBA"   # isi ditimpa, kepemilikan file tetap milik postgres
