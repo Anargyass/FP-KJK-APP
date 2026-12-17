@@ -33,7 +33,7 @@ jobs:
             konteks: ./frontend
     steps:
       - name: Ambil kode
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Siapkan nama image (huruf kecil, GHCR menolak huruf besar)
         id: nama
