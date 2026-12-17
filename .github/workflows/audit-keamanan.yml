@@ -1,0 +1,63 @@
+# Pemindai dependensi: mencari library dengan celah keamanan yang sudah diketahui publik (CVE).
+# Jalan tiap PR ke main, tiap Senin pagi, dan manual lewat tombol "Run workflow".
+#
+#   cargo audit : library Rust (backend) terhadap database RustSec
+#   pnpm audit  : library npm frontend (hanya dependensi produksi)
+#   npm audit   : library npm soc-dashboard
+#   trivy       : celah di dependensi + kesalahan konfigurasi Dockerfile
+#
+# Gagal bila ada celah tingkat HIGH atau CRITICAL.
+
+name: audit-keamanan
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 1 * * 1" # Senin 08.00 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: cargo audit (backend)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pasang cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit
+        working-directory: backend
+        run: cargo audit
+
+  node:
+    name: audit npm (frontend, soc-dashboard)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Audit frontend (pnpm)
+        working-directory: frontend
+        run: |
+          corepack enable
+          pnpm audit --prod --audit-level high
+      - name: Audit soc-dashboard (npm)
+        working-directory: soc-dashboard
+        run: npm audit --omit=dev --audit-level=high
+
+  trivy:
+    name: trivy (dependensi + Dockerfile)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pindai repo
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" aquasec/trivy:latest fs \
+            --scanners vuln,misconfig \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            /repo

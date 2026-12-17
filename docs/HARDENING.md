@@ -107,6 +107,28 @@ Selain SSH dan `auditd`, penguatan berikut sudah diterapkan dan diverifikasi di 
 
 ---
 
+## Lapis akhir: container, TLS database terverifikasi, pemindai dependensi
+
+| Area | File | Isi |
+|---|---|---|
+| Hardening container | `docker-compose.prod.yml` | `frontend`, `backend`, `migrate`: `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, `pids_limit: 200`, `/tmp` di `tmpfs` dengan `noexec,nosuid,nodev`. `proxy` cukup `no-new-privileges` karena menulis config dan log. |
+| TLS DB `verify-full` | `deploy/vm-data/setup-db-tls.sh`, `docker-compose.prod.yml` | Skrip membuat CA kecil dan sertifikat server dengan SAN `IP:10.10.2.4`, menyalakan `ssl=on` dan `TLSv1.2` minimum. Backend memeriksa sertifikat lewat `DB_SSL`. |
+| Pemindai dependensi | `.github/dependabot.yml`, `.github/workflows/audit-keamanan.yml` | Dependabot mingguan (cargo, npm, docker, actions). Workflow `cargo audit`, `pnpm audit`, `npm audit`, dan Trivy di tiap PR ke `main` dan tiap Senin. |
+
+**Langkah pasang TLS `verify-full` (sekali, urut):**
+
+1. Backup: `sudo -u postgres pg_dump -Fc pemira > /var/backups/pemira/pemira-$(date +%Y%m%d-%H%M).dump`.
+2. Di `vm-data`: `sudo bash setup-db-tls.sh`. Pindahkan `ca.key` keluar server setelah selesai.
+3. Salin `/tmp/db-ca.crt` ke `vm-dmz`: `/opt/pemira/certs/db-ca.crt` (izin `644`).
+4. Di `/opt/pemira/.env.prod` tambahkan `DB_SSL=sslmode=verify-full&sslrootcert=/certs/db-ca.crt`.
+5. `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d`, lalu cek `/health` dan `SELECT usename, ssl, version FROM pg_stat_ssl JOIN pg_stat_activity USING (pid);`.
+
+Rollback: hapus baris `DB_SSL` lalu `up -d` lagi (kembali ke `sslmode=prefer`).
+
+Uji lokal (stack terpisah, Postgres 16 dengan sertifikat uji): `migrate` selesai dengan CA benar; dengan CA palsu gagal `invalid peer certificate: UnknownIssuer`; `pg_stat_ssl` menunjukkan `pemira_app | t | TLSv1.3`; tulis ke `/usr/local/bin` dan `/app` ditolak `Read-only file system`; program yang disalin ke `/tmp` ditolak `Permission denied`; frontend menjawab `200` untuk `/login`.
+
+---
+
 ## Uji dan bukti untuk laporan
 
 Pengujian sudah dijalankan pada kedua VM (`vm-dmz` dan `vm-data`) tanpa mengganggu layanan aplikasi maupun PostgreSQL.
@@ -154,5 +176,5 @@ Pemasangan `auditd`, update keamanan paket Ubuntu, dan instalasi Azure Monitor A
   - Priority **4000**: `Deny-Internet-Keluar` | Destination Service Tag `Internet` | Port `*` Any | **Deny**
   Setelah dipasang, verifikasi di `vm-data` dengan `curl -I --max-time 5 https://example.com` (harus timeout/diblokir, sementara log `tool_download`-nya tetap masuk Log Analytics).
 - **Konfigurasi lain di Azure Portal:** snapshot disk `vm-data`, penyempitan NSG port `5432` ke `10.10.1.4/32`, dan Resource Lock pada `rg-pemira` dikelola langsung melalui Azure Portal oleh pemegang akun Azure.
-- **Hardening container Docker (`read_only`, `cap_drop: ALL`, `no-new-privileges`, batas memori/CPU):** dijadwalkan melalui PR terpisah pada `docker-compose.prod.yml` setelah pengujian lokal agar tidak mengganggu jalur tulis sementara container.
+- **CSP `script-src 'unsafe-inline'`:** belum diganti nonce karena butuh perubahan middleware Next.js. Diterima sebagai risiko sisa; input pengguna sudah di-escape oleh React dan tidak ada HTML mentah dari pengguna.
 - **Akun `azureuser` dipakai bersama oleh tim:** untuk kebutuhan audit personal yang lebih ketat idealnya tiap anggota memakai akun OS terpisah, namun dengan keterbatasan waktu proyek akun `azureuser` dipertahankan agar tidak mengganggu akses operasional tim dan dicatat sebagai keterbatasan sistem.

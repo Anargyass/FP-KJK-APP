@@ -1,0 +1,29 @@
+# Dependabot: cek mingguan dependensi yang punya celah keamanan (CVE) atau versi baru.
+# Alert dan PR keamanan juga perlu dinyalakan di Settings > Code security.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directories:
+      - /frontend
+      - /soc-dashboard
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directories:
+      - /backend
+      - /frontend
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
